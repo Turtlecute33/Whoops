@@ -21,15 +21,16 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.launch
 import java.util.Locale
 
 /**
  * Keeps Whoops running while it listens to the strap (DESIGN §6): a foreground service of the type
- * "connected device". Its notification shows the rest; during a rest it asks for a Live Update, so the
- * countdown also shows in the status bar.
+ * "connected device". During a rest its notification is the countdown, which also asks for a Live Update, so
+ * that it shows in the status bar. Android needs a notification for the service at all times and shows it also
+ * when an app makes its channel hidden. So the notification for the time with no rest has its own channel, which
+ * the user can turn off in the system settings; then only the countdown shows.
  */
 class RestService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -39,24 +40,17 @@ class RestService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL, "Rest timer", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) },
-        )
+        channels(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val app = app
         starting = false
         // Android needs startForeground() also when the service stops at once.
-        if (!started && !goForeground()) {
+        if (!started && !goForeground(app.session.state.value)) {
             app.prefs.update { it.copy(on = false) }
             stopSelf()
             return START_NOT_STICKY
-        }
-        when (intent?.action) {
-            ACTION_START -> app.session.start()
-            ACTION_STOP -> app.session.stop()
-            ACTION_OFF -> app.prefs.update { it.copy(on = false) }
         }
         if (!app.prefs.settings.on) {
             stopSelf()
@@ -66,8 +60,9 @@ class RestService : Service() {
             started = true
             app.session.attach()
             scope.launch {
-                combine(app.session.state, app.prefs.state) { s, p -> s to p.seconds }.distinctUntilChanged()
-                    .collect { (s, seconds) -> show(s, seconds) }
+                // The link shows only in the countdown notification, so its changes count only during a rest.
+                app.session.state.distinctUntilChangedBy { it.rest to if (it.rest is Rest.Running) it.link else null }
+                    .collect { goForeground(it) }
             }
         }
         return START_STICKY
@@ -79,58 +74,67 @@ class RestService : Service() {
         super.onDestroy()
     }
 
-    /** False when Android refuses: the Nearby devices permission is gone. */
-    private fun goForeground(): Boolean {
+    /**
+     * Goes to the foreground with the notification of [s]: the countdown during a rest, the "Listening" one with
+     * no rest. The two have different ids, so Android removes the notification of the other state. False when Android
+     * refuses: the Nearby devices permission is gone.
+     */
+    private fun goForeground(s: State): Boolean {
         if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) return false
+        val type = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
         return runCatching {
-            startForeground(ID, build(app.session.state.value, app.prefs.settings.seconds), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+            when (val r = s.rest) {
+                is Rest.Running -> startForeground(ID, countdown(r, s.link), type)
+                Rest.Idle -> startForeground(ID_IDLE, base(CHANNEL_IDLE).setContentTitle("Listening to the strap").build(), type)
+            }
         }.onFailure { Log.w(TAG, it.javaClass.name) }.isSuccess
     }
 
-    private fun show(s: State, seconds: Int) {
-        getSystemService(NotificationManager::class.java).notify(ID, build(s, seconds))
-    }
+    private fun countdown(r: Rest.Running, link: Link): Notification = base(CHANNEL)
+        .setContentTitle("Rest")
+        .setContentText(if (link == Link.READY) null else link.label())
+        .setWhen(r.endsAtWall)
+        .setShowWhen(true)
+        .setUsesChronometer(true)
+        .setChronometerCountDown(true)
+        // At once: a short rest must not end before Android shows its countdown.
+        .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+        .also { if (Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA_1) it.setRequestPromotedOngoing(true) }
+        .build()
 
-    private fun build(s: State, seconds: Int): Notification {
-        val b = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setCategory(Notification.CATEGORY_STOPWATCH)
-            .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
-        val linkText = if (s.link == Link.READY) null else s.link.label()
-        when (val r = s.rest) {
-            is Rest.Running -> b.setContentTitle("Rest")
-                .setContentText(linkText)
-                .setWhen(r.endsAtWall)
-                .setShowWhen(true)
-                .setUsesChronometer(true)
-                .setChronometerCountDown(true)
-                .also { if (Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA_1) it.setRequestPromotedOngoing(true) }
-                .addAction(action(ACTION_START, "Restart"))
-                .addAction(action(ACTION_STOP, "Stop"))
-            Rest.Idle -> b.setContentTitle("Ready · ${clock(seconds)}")
-                .setContentText(linkText ?: "Double tap to start")
-                .setShowWhen(false)
-                .addAction(action(ACTION_START, "Start"))
-                .addAction(action(ACTION_OFF, "Turn off"))
-        }
-        return b.build()
-    }
-
-    private fun action(name: String, title: String): Notification.Action {
-        val intent = Intent(this, RestService::class.java).setAction(name)
-        val pending = PendingIntent.getService(this, name.hashCode(), intent, PendingIntent.FLAG_IMMUTABLE)
-        return Notification.Action.Builder(null, title, pending).build()
-    }
+    private fun base(channel: String): Notification.Builder = Notification.Builder(this, channel)
+        .setSmallIcon(R.drawable.ic_notification)
+        .setOngoing(true)
+        .setOnlyAlertOnce(true)
+        .setShowWhen(false)
+        .setCategory(Notification.CATEGORY_STOPWATCH)
+        .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
 
     companion object {
         private const val TAG = "Whoops"
         private const val CHANNEL = "rest"
+        const val CHANNEL_IDLE = "listening"
         private const val ID = 1
-        private const val ACTION_START = "app.whoops.action.START"
-        private const val ACTION_STOP = "app.whoops.action.STOP"
-        private const val ACTION_OFF = "app.whoops.action.OFF"
+        private const val ID_IDLE = 2
+
+        /** Makes the two notification channels. It changes nothing when they are there already. */
+        fun channels(context: Context) {
+            val manager = context.getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL, "Rest timer", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) },
+            )
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_IDLE, "Listening", NotificationManager.IMPORTANCE_MIN).apply { setShowBadge(false) },
+            )
+        }
+
+        /** True when Android shows the notification for the time with no rest: the user did not turn its channel off. */
+        fun idleShown(context: Context): Boolean {
+            channels(context)
+            val manager = context.getSystemService(NotificationManager::class.java)
+            return manager.areNotificationsEnabled() &&
+                manager.getNotificationChannel(CHANNEL_IDLE)?.importance != NotificationManager.IMPORTANCE_NONE
+        }
 
         /** A start is on its way to [onStartCommand]. Main thread only. */
         private var starting = false

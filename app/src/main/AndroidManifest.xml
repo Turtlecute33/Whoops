@@ -6,7 +6,7 @@
 
     <!-- Finds the WHOOP among the paired devices and connects to it. No scan: the WHOOP app paired it already. -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
-    <!-- The service that listens to the strap, and its notification with the rest countdown. -->
+    <!-- The service that listens to the strap, and the notification with the countdown during a rest. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

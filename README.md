@@ -41,8 +41,9 @@ A firmware update of the strap can change that protocol; then Whoops needs an up
   end. Each choice plays once on the strap when you pick it.
 - **Phone fallback**: when the strap is not connected, or a vibration does not reach it, the phone
   vibrates.
-- **Countdown in the notification**, and as a Live Update chip in the status bar on Android 16 QPR1
-  and later.
+- **A notification only for the countdown**, also as a Live Update chip in the status bar on
+  Android 16 QPR1 and later. Android also needs a "Listening" notification while Whoops waits for a
+  tap; turn it off once in Settings › Notification › While listening.
 - **Works with the screen off.** The end comes on time with the phone in a pocket or a bag.
 - **Comes back by itself**: when you go out of range and come back, Whoops connects again with no
   action from you.
@@ -61,8 +62,8 @@ A firmware update of the strap can change that protocol; then Whoops needs an up
   tested values. It never sends other commands (no settings, no data, no firmware).
 - **No scan, no location.** Whoops finds the strap in the list of paired devices. The only Bluetooth
   permission is "Nearby devices" (`BLUETOOTH_CONNECT`).
-- **Only the launcher screen is exported.** The service is internal; its notification buttons use
-  immutable intents.
+- **Only the launcher screen is exported.** The service is internal and takes no commands; the
+  notifications have no buttons.
 - **Memory tagging** (MTE) in sync mode on phones that have it, such as Pixel 8 and later.
 
 ## Privacy
@@ -148,7 +149,8 @@ tap filter.
 On an Android 17 emulator (no strap), these steps were tested: permissions, the foreground service
 and its restart after a process kill, Bluetooth off and on, the rest timer with the screen off (the
 end came after 15.02 s for a 0:15 rest, an estimate from one run), the phone fallback vibration,
-the notification countdown, its buttons and its Live Update, settings, and turning off.
+the notification countdown and its Live Update, no notification with the "Listening" one turned
+off, settings, and turning off.
 
 Tests with a real strap: [`docs/LIVE-TESTS.md`](docs/LIVE-TESTS.md).
 

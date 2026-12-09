@@ -75,16 +75,21 @@ The strap can send a stored event again during a sync (research P-06). `TapGate`
   3 s), the 5 s write timeout and the longest pattern together, so a lost end vibration still
   reaches the phone. The end time uses `elapsedRealtime`. Estimate: a 3 min rest
   costs less than 0.1 % of a phone battery.
-- The notification shows the rest. During a rest it uses a count-down chronometer and asks for a
-  Live Update (Android 16 QPR1 and later), so that the countdown shows in the status bar.
+- Notifications have no buttons. During a rest the notification is a count-down chronometer that
+  asks for a Live Update (Android 16 QPR1 and later), so that the countdown shows in the status bar.
+- Android needs a notification for the foreground service also when no rest runs, and it shows
+  that notification also when the app makes its channel hidden (it raises the channel again). So
+  that notification has its own channel, "Listening". The user turns it off in the system
+  settings; Settings › Notification › While listening opens that page. Then a notification shows
+  only during a rest.
 
 ## §7 Security and privacy
 
 - No `INTERNET` permission. Nothing leaves the phone.
 - Permissions: `BLUETOOTH_CONNECT`, foreground service (connected device), notifications,
   promoted notifications, wake lock, vibrate. No scan and no location permission.
-- Only the launcher activity is exported. The service is not exported; its notification actions
-  use immutable pending intents.
+- Only the launcher activity is exported. The service is not exported and takes no commands; the
+  notifications only open the app, with an immutable pending intent.
 - `allowBackup="false"` and data extraction rules that exclude all data.
 - `memtagMode="sync"`.
 - Release logs: no `Log.v/d/i`; warnings carry only status codes and exception class names.
