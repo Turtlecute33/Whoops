@@ -1,0 +1,37 @@
+package app.whoops.rest
+
+import app.whoops.strap.EventTime
+
+/**
+ * Lets each real double tap through once (DESIGN §5). The strap can send a stored event again later (for example
+ * during a sync of the WHOOP app). So a tap with a strap time counts once, and only when it is new: not before
+ * Whoops started to listen, and not older than a few minutes. A tap with no time, or from a strap with no set
+ * clock, counts after a short pause.
+ */
+class TapGate(private val sinceSeconds: Long) {
+    private val seen = ArrayDeque<EventTime>()
+    private var lastMs = Long.MIN_VALUE / 2
+
+    /** [nowSeconds]: the phone clock (Unix seconds). [nowMs]: elapsed time since boot. */
+    fun accept(time: EventTime?, nowSeconds: Long, nowMs: Long): Boolean {
+        if (time != null && time.seconds >= CLOCK_SET) {
+            if (time in seen) return false
+            // Kept also when the pause below refuses the tap: its copy in a later sync must not count either.
+            seen.addLast(time)
+            if (seen.size > SEEN) seen.removeFirst()
+            if (time.seconds < sinceSeconds - SLACK_SECONDS || time.seconds < nowSeconds - MAX_AGE_SECONDS) return false
+        }
+        if (nowMs - lastMs < DEBOUNCE_MS) return false
+        lastMs = nowMs
+        return true
+    }
+
+    private companion object {
+        /** A strap time before November 2023 means that the strap clock was never set. */
+        const val CLOCK_SET = 1_700_000_000L
+        const val DEBOUNCE_MS = 1_500L
+        const val SLACK_SECONDS = 120L
+        const val MAX_AGE_SECONDS = 300L
+        const val SEEN = 32
+    }
+}

@@ -1,0 +1,74 @@
+package app.whoops
+
+import app.whoops.rest.TapGate
+import app.whoops.strap.EventTime
+import kotlin.test.Test
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class TapGateTest {
+    private val start = 1_790_000_000L
+
+    @Test
+    fun aNewTapCountsOnce() {
+        val g = TapGate(start)
+        val t = EventTime(start + 10, 5)
+        assertTrue(g.accept(t, start + 10, 10_000))
+        // The same event again, later (a sync sends it again): no second rest.
+        assertFalse(g.accept(t, start + 60, 60_000))
+    }
+
+    @Test
+    fun twoTapsCloseTogetherCountOnce() {
+        val g = TapGate(start)
+        assertTrue(g.accept(EventTime(start + 10, 0), start + 10, 10_000))
+        assertFalse(g.accept(EventTime(start + 11, 0), start + 11, 11_000))
+        assertTrue(g.accept(EventTime(start + 12, 0), start + 12, 12_000))
+    }
+
+    @Test
+    fun aTapRefusedByThePauseDoesNotCountWhenItComesAgain() {
+        val g = TapGate(start)
+        val a = EventTime(start + 10, 0)
+        val b = EventTime(start + 11, 0)
+        assertTrue(g.accept(a, start + 10, 10_000))
+        assertFalse(g.accept(b, start + 11, 11_000))
+        // A sync sends both again a minute later.
+        assertFalse(g.accept(a, start + 70, 70_000))
+        assertFalse(g.accept(b, start + 70, 70_500))
+    }
+
+    @Test
+    fun aTapFromBeforeTheStartDoesNotCount() {
+        val g = TapGate(start)
+        assertFalse(g.accept(EventTime(start - 600, 0), start + 5, 5_000))
+    }
+
+    @Test
+    fun anOldTapDoesNotCount() {
+        val g = TapGate(start)
+        assertFalse(g.accept(EventTime(start + 100, 0), start + 1000, 1_000_000))
+    }
+
+    @Test
+    fun aSmallClockDifferenceIsAccepted() {
+        val g = TapGate(start)
+        // The strap clock is 40 s behind the phone, just after the start.
+        assertTrue(g.accept(EventTime(start - 35, 0), start + 5, 5_000))
+    }
+
+    @Test
+    fun aTapWithNoTimeCountsAfterAPause() {
+        val g = TapGate(start)
+        assertTrue(g.accept(null, start, 1_000))
+        assertFalse(g.accept(null, start, 1_500))
+        assertTrue(g.accept(null, start, 3_000))
+    }
+
+    @Test
+    fun aStrapWithNoSetClockStillWorks() {
+        val g = TapGate(start)
+        assertTrue(g.accept(EventTime(1_000, 0), start + 1, 1_000))
+        assertTrue(g.accept(EventTime(1_000, 0), start + 5, 5_000))
+    }
+}

@@ -1,0 +1,144 @@
+package app.whoops.rest
+
+import android.content.Context
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.PowerManager
+import android.os.SystemClock
+import android.os.VibrationAttributes
+import android.os.VibrationEffect
+import android.os.VibratorManager
+import androidx.compose.runtime.Immutable
+import app.whoops.data.Prefs
+import app.whoops.strap.Buzz
+import app.whoops.strap.EventTime
+import app.whoops.strap.Link
+import app.whoops.strap.Strap
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+
+@Immutable
+sealed interface Rest {
+    data object Idle : Rest
+
+    /** [endsAt]: `SystemClock.elapsedRealtime()` at the end. [endsAtWall]: the same moment on the wall clock. */
+    data class Running(val totalMs: Long, val endsAt: Long, val endsAtWall: Long) : Rest
+}
+
+@Immutable
+data class State(val link: Link = Link.OFF, val rest: Rest = Rest.Idle)
+
+/**
+ * The rest timer and the strap (DESIGN §2). A double tap, or Start, begins a rest; the strap vibrates at the start
+ * and at the end. When the strap is not connected, the phone vibrates. All work runs on one background thread;
+ * [state] is the only output.
+ */
+class Session(context: Context, private val prefs: Prefs) {
+    private val handler = Handler(HandlerThread("whoops").apply { start() }.looper)
+    private val _state = MutableStateFlow(State())
+    val state: StateFlow<State> = _state.asStateFlow()
+
+    private val strap = Strap(
+        context = context,
+        handler = handler,
+        onLink = { link -> _state.update { it.copy(link = link) } },
+        onDoubleTap = ::tapped,
+        onBuzzLost = ::phone,
+    )
+    private val wake = context.getSystemService(PowerManager::class.java)
+        .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "whoops:rest")
+        .apply { setReferenceCounted(false) }
+    private val vibrator = context.getSystemService(VibratorManager::class.java).defaultVibrator
+    private var gate = TapGate(0)
+
+    /** The service started: connect to the strap. */
+    fun attach() {
+        handler.post {
+            gate = TapGate(System.currentTimeMillis() / 1000)
+            strap.start()
+        }
+    }
+
+    /** The service stopped: end the rest and let the strap go. */
+    fun detach() {
+        handler.post {
+            finish(buzz = false)
+            strap.stop()
+            _state.update { State() }
+        }
+    }
+
+    /** Starts a rest, or starts it again from the full length. */
+    fun start() {
+        handler.post(::begin)
+    }
+
+    fun stop() {
+        handler.post { finish(buzz = false) }
+    }
+
+    /** Plays [buzz] once, so that the user can feel it. */
+    fun preview(buzz: Buzz) {
+        handler.post { buzz(buzz) }
+    }
+
+    fun retry() {
+        handler.post(strap::retry)
+    }
+
+    private fun tapped(time: EventTime?) {
+        if (gate.accept(time, System.currentTimeMillis() / 1000, SystemClock.elapsedRealtime())) begin()
+    }
+
+    private fun begin() {
+        val s = prefs.settings
+        val total = s.seconds * 1000L
+        _state.update { it.copy(rest = Rest.Running(total, SystemClock.elapsedRealtime() + total, System.currentTimeMillis() + total)) }
+        // The CPU stays on until the end, so that the end comes on time also with the screen off (DESIGN §6).
+        // A timeout: the lock can never stay held.
+        wake.acquire(total + TAIL_MS)
+        handler.removeCallbacks(tick)
+        handler.postDelayed(tick, total)
+        buzz(s.start)
+    }
+
+    /** At the end time. The handler clock stops when the CPU sleeps, so the elapsed clock decides. */
+    private val tick = object : Runnable {
+        override fun run() {
+            val r = _state.value.rest as? Rest.Running ?: return
+            val left = r.endsAt - SystemClock.elapsedRealtime()
+            if (left > 0) handler.postDelayed(this, left) else finish(buzz = true)
+        }
+    }
+
+    private fun finish(buzz: Boolean) {
+        handler.removeCallbacks(tick)
+        val running = _state.value.rest is Rest.Running
+        _state.update { it.copy(rest = Rest.Idle) }
+        if (buzz && running) {
+            buzz(prefs.settings.end)
+            // A tail longer than the wait for a busy strap, the write timeout and the longest pattern together: a
+            // lost write still reaches the phone before the CPU can sleep.
+            wake.acquire(TAIL_MS)
+        } else if (wake.isHeld) {
+            wake.release()
+        }
+    }
+
+    private fun buzz(buzz: Buzz) {
+        if (!strap.buzz(buzz)) phone(buzz)
+    }
+
+    private fun phone(buzz: Buzz) {
+        vibrator.vibrate(
+            VibrationEffect.createWaveform(buzz.phone, -1),
+            VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM),
+        )
+    }
+
+    private companion object {
+        const val TAIL_MS = 12_000L
+    }
+}

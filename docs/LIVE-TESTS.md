@@ -1,0 +1,57 @@
+# Live tests (owner only)
+
+These tests need a real WHOOP 5.0 or MG. The developer cannot do them. Write the results with
+dates in `docs/research/device-test.md`.
+
+Before you start: the WHOOP app is installed and paired with the strap on this phone.
+
+## L-1 Connection
+
+1. Open Whoops. Turn on the WHOOP switch. Allow "Nearby devices" and notifications.
+2. Expected: under WHOOP, "Connecting…", then "Connected" in a few seconds.
+3. Open the WHOOP app. Expected: it still shows the strap as connected, with live data, and a
+   sync completes as before. (Whoops's hello and vibration replies also reach the WHOOP app.)
+
+## L-2 Vibration
+
+1. Settings › Rest starts: tap Tap, Short, Double. Expected: the strap vibrates for each.
+2. Settings › Rest ends: tap Long, Triple, Alarm. Expected: the strap vibrates for each.
+
+## L-3 Double tap (the main open question)
+
+1. Wear the strap. Set the rest to 1:00.
+2. Double tap the strap firmly (the gesture that stops a WHOOP alarm).
+3. Expected: the strap vibrates once, and the app and the notification show the countdown.
+4. Wait to the end. Expected: the end vibration on the strap.
+5. Double tap again during a rest. Expected: the rest starts again from 1:00.
+
+If nothing happens at step 2: write down whether the strap LED showed the battery level (the strap
+saw the tap) and whether the app shows "Connected".
+
+## L-4 Screen off and pocket
+
+1. Start a 1:00 rest, lock the phone, put it in a pocket or a bag.
+2. Expected: the end vibration comes on time (±2 s).
+
+## L-5 Out of range
+
+1. Turn on Whoops. Leave the phone in another room for 1 min, then come back.
+2. Expected: "Connecting…" while away, then "Connected" again with no action.
+3. Start a rest while away. Expected: the phone vibrates instead of the strap.
+
+## L-5b Back in range with the screen off
+
+1. Turn on Whoops, lock the phone and put it down. Do not touch the phone during this test.
+2. Take the strap out of range for 1 min, then come back and wait 30 s.
+3. Double tap the strap. Expected: the strap vibrates and the rest starts.
+
+## L-6 No replay after a WHOOP sync
+
+1. Double tap to start a rest. Stop it in the app.
+2. Open the WHOOP app and let it sync.
+3. Expected: no new rest starts during the sync.
+
+## L-7 Live Update
+
+1. Start a rest. Expected: a countdown chip in the status bar (Android 16 QPR1 and later; the
+   user can turn Live Updates off in the system settings).
