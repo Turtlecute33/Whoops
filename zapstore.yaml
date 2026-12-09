@@ -1,0 +1,29 @@
+# Zapstore listing. The Zapstore indexer reads this file and publishes each new GitHub release.
+repository: https://github.com/Turtlecute33/Whoops
+summary: A gym rest timer for your WHOOP 5.0 or MG. Double tap the strap to start the rest.
+description: |
+  Between two sets you want to rest for a fixed time, without looking at your phone. Whoops uses
+  the WHOOP strap on your wrist as the remote control and the alarm: double tap the strap and the
+  rest starts, and the strap vibrates again when the rest ends.
+
+  Whoops connects to the strap over Bluetooth, next to the WHOOP app, which stays connected. It
+  needs a WHOOP 5.0 or MG and the WHOOP app paired with the strap on the same phone. No account,
+  no internet permission, no trackers, no Google Play Services.
+
+  - **Double tap to start**: a double tap during a rest starts it again from the full length.
+  - **Rest length**: 15 s to 15 min, with five presets.
+  - **Vibrations that you choose** for the start and the end. The phone vibrates when the strap
+    is not connected.
+  - **Works with the screen off**, with the countdown in the notification.
+
+  Whoops is not affiliated with WHOOP, Inc. It uses a Bluetooth protocol that other open-source
+  projects documented; a firmware update of the strap can change it.
+license: GPL-3.0-only
+tags: [fitness, whoop, rest-timer, privacy, grapheneos]
+icon: ./docs/icon.png
+images:
+  - ./docs/screenshots/rest.png
+  - ./docs/screenshots/home.png
+  - ./docs/screenshots/vibration.png
+  - ./docs/banner.png
+metadata_sources: []
