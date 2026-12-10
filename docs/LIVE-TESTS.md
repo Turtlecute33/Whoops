@@ -8,8 +8,10 @@ Before you start: the WHOOP app is installed and paired with the strap on this p
 ## L-1 Connection
 
 1. Open Whoops. Turn on the WHOOP switch. Allow "Nearby devices" and notifications.
-2. Expected: under WHOOP, "Connecting…", then "Connected" in a few seconds.
-3. Open the WHOOP app. Expected: it still shows the strap as connected, with live data, and a
+2. Expected: under WHOOP, "Connecting…", then "Connected" in a few seconds. Then Android asks to
+   let Whoops access the WHOOP (one time for each strap). Allow it.
+3. Expected: no notification of Whoops in the notification shade.
+4. Open the WHOOP app. Expected: it still shows the strap as connected, with live data, and a
    sync completes as before. (Whoops's hello and vibration replies also reach the WHOOP app.)
 
 ## L-2 Vibration
@@ -55,3 +57,16 @@ saw the tap) and whether the app shows "Connected".
 
 1. Start a rest. Expected: a countdown chip in the status bar (Android 16 QPR1 and later; the
    user can turn Live Updates off in the system settings).
+
+## L-8 Background, with no notification
+
+1. Turn on Whoops. Remove Whoops from the recent apps. Lock the phone and wait 10 min.
+2. Expected: no notification of Whoops.
+3. Double tap the strap. Expected: the strap vibrates, and the countdown notification shows.
+4. Wait to the end. Expected: the end vibration, and the notification goes away.
+
+## L-9 Restart of the phone
+
+1. Turn on Whoops. Restart the phone and unlock it. Do not open Whoops.
+2. Wait until the WHOOP app shows the strap as connected. Double tap the strap.
+3. Expected: the rest starts. If not, write it down: then Whoops needs one start after a restart.

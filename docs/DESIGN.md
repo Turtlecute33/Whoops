@@ -18,14 +18,16 @@ account, the WHOOP developer API (it is read-only cloud data and has no vibratio
 ## §2 Behaviour (fixed decisions)
 
 - A double tap or Start begins a rest. A double tap during a rest starts it again from the full
-  length. Stop ends the rest with no vibration.
+  length, but not in the first 5 s (§5). Stop ends the rest with no vibration.
 - Start vibration: Tap, Short or Double (default). End vibration: Long (default), Triple or Alarm.
   Each choice plays once when the user picks it.
 - Rest length: 15 s to 15 min in steps of 15 s, with presets 1:00, 1:30, 2:00, 3:00, 5:00.
   Default 3:00.
 - When the strap is not connected, or a vibration does not reach it (write error, timeout, link
   loss), the phone vibrates with the same rhythm.
-- The WHOOP switch turns listening on and off. When it is on, a foreground service runs.
+- The WHOOP switch turns listening on and off. While it is on, Android keeps Whoops running near the
+  strap (§6). There is a notification only during a rest: the countdown. It goes away at the end of
+  the rest.
 - Portrait only: the home screen does not fit the height of a phone in landscape.
 
 ## §3 Strap link
@@ -64,35 +66,69 @@ The strap can send a stored event again during a sync (research P-06). `TapGate`
 - not when it is more than 120 s before Whoops started to listen, or more than 300 s old;
 - a strap with no set clock (time before November 2023), or a short event with no time: no time
   check;
-- always a pause of 1.5 s between two counted taps. A tap that the pause refuses is still
-  recorded, so that its copy in a later sync does not count.
+- always a pause of 5 s after a counted tap and after each vibration that Whoops asks for (Start
+  in the app, the end of a rest, a preview). So one trigger gives one start vibration: a second
+  event of the same tap, or a tap that the strap reads in its own vibration, does not start the
+  rest again. The pause is longer than the wait for a busy strap (about 2 s), the longest pattern
+  and the delay of an event together. A tap that the pause refuses is still recorded, so that its
+  copy in a later sync does not count;
+- each tap event writes one warning to the log: its age (phone clock minus strap time, in seconds)
+  and whether it counted. So `adb logcat` shows a second event, and tells a tap of this moment
+  from a stored tap that the strap sends again.
 
 ## §6 Timing and power
 
-- The service type is `connectedDevice`. It runs only while the WHOOP switch is on.
+- With the switch on and no rest, Whoops has no service of its own and no notification. Android
+  keeps the process running: the strap is a companion device of Whoops (`CompanionDeviceManager`),
+  and Whoops asks Android to observe its presence. While the strap is connected or near, Android
+  binds `strap/Presence`, a `CompanionDeviceService` with no code. A bound process is not cached
+  and not frozen, so each double tap reaches it. When the process ends, Android binds again after
+  10 s and so starts it. The application object connects to the strap when the process starts
+  and the switch is on.
+- The link to the strap: when a strap is ready for the first time, the home screen asks Android for
+  the association, with the address of that strap as a single device. Android finds it among the
+  paired devices (no scan) and shows one dialog. So Whoops links only a strap that works. A refusal
+  turns the switch off. The switch off stops the observation; the association stays, so that the
+  next switch on shows no dialog.
+- The address API for the observation is deprecated since Android 16. Whoops uses it because it
+  also runs on Android 15; the request API does the same.
+- A rest starts `RestService`, a foreground service of the type `connectedDevice`, and the service
+  stops at the end of the rest. It keeps Whoops running during a rest also when the strap goes out
+  of range, and Android obeys the wake lock of a foreground service in Doze. Android permits the
+  start from the background to an app with an association (permission
+  `REQUEST_COMPANION_START_FOREGROUND_SERVICES_FROM_BACKGROUND`). If Android refuses, the rest
+  runs with no notification.
 - During a rest, a partial wake lock with a timeout (rest + 12 s) keeps the CPU on, so that the end
   comes on time with the screen off. The 12 s tail is longer than the wait for a busy strap (about
   3 s), the 5 s write timeout and the longest pattern together, so a lost end vibration still
   reaches the phone. The end time uses `elapsedRealtime`. Estimate: a 3 min rest
-  costs less than 0.1 % of a phone battery.
-- Notifications have no buttons. During a rest the notification is a count-down chronometer that
-  asks for a Live Update (Android 16 QPR1 and later), so that the countdown shows in the status bar.
-- Android needs a notification for the foreground service also when no rest runs, and it shows
-  that notification also when the app makes its channel hidden (it raises the channel again). So
-  that notification has its own channel, "Listening". The user turns it off in the system
-  settings; Settings › Notification › While listening opens that page. Then a notification shows
-  only during a rest.
+  costs less than 0.1 % of a phone battery. After the end, the service is gone: the tail then needs
+  the binding of Android (the strap is near), or the time before Android freezes a process in the
+  background (about 10 s, an estimate).
+- The only notification is the countdown: a count-down chronometer with no buttons, public on the
+  lock screen. It asks for a Live Update (Android 16 QPR1 and later), so that the countdown shows
+  in the status bar.
+- VERIFY (emulator, Android 17, an association made with `cmd companiondevice` and a simulated
+  presence): Android binds the service, which is not exported; the process stays out of the cached
+  state with the app closed; Android starts the process again about 15 s after a kill, and Whoops
+  listens again; a rest that starts in the background gets its notification (start reason
+  `COMPANION_DEVICE_MANAGER`); with no association Android refuses that start. Not tested there:
+  the dialog with a real strap and the presence of a real strap (`LIVE-TESTS.md` L-1, L-8, L-9).
 
 ## §7 Security and privacy
 
 - No `INTERNET` permission. Nothing leaves the phone.
-- Permissions: `BLUETOOTH_CONNECT`, foreground service (connected device), notifications,
-  promoted notifications, wake lock, vibrate. No scan and no location permission.
-- Only the launcher activity is exported. The service is not exported and takes no commands; the
-  notifications only open the app, with an immutable pending intent.
+- Permissions: `BLUETOOTH_CONNECT`, companion device presence, foreground service (connected
+  device, also from the background), notifications, promoted notifications, wake lock, vibrate. No
+  scan and no location permission.
+- Only the launcher activity is exported. The two services are not exported and take no commands;
+  only Android can bind `Presence` (`BIND_COMPANION_DEVICE_SERVICE`). The notification only opens
+  the app, with an immutable pending intent.
+- The association gives Whoops no data and no other permission: it has no device profile.
 - `allowBackup="false"` and data extraction rules that exclude all data.
 - `memtagMode="sync"`.
-- Release logs: no `Log.v/d/i`; warnings carry only status codes and exception class names.
+- Release logs: no `Log.v/d/i`; warnings carry only status codes, exception class names and the
+  age of a tap event (§5).
 - Writes to the strap: only the hello (command 145) and vibrations (command 19) with tested
   effect values. No other command.
 
@@ -113,6 +149,7 @@ No Bluetooth library: the platform GATT API is enough.
 
 - Unit tests: frame encoding (published vectors), frame checks, fragment joins, event reading,
   the double tap filter.
-- Emulator: UI, permissions, service start and stop, timer, notification. The emulator has no
-  WHOOP, so the link stays at "No WHOOP paired".
+- Emulator: UI, permissions, timer, notification only during a rest, the refusal of the link dialog,
+  and the background behaviour of §6 with a simulated strap presence. The emulator has no WHOOP, so
+  the link stays at "No WHOOP paired".
 - Not tested by the developer: anything with a real strap. See `LIVE-TESTS.md`.

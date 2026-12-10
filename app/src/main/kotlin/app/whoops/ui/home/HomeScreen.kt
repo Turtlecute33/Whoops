@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.SystemClock
 import android.provider.Settings as AndroidSettings
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -63,6 +64,7 @@ import app.whoops.rest.Rest
 import app.whoops.rest.clock
 import app.whoops.rest.label
 import app.whoops.strap.Link
+import app.whoops.strap.Presence
 import app.whoops.ui.Bar
 import app.whoops.ui.Icons
 import app.whoops.ui.SwitchItem
@@ -107,13 +109,33 @@ fun HomeScreen(nav: Navigator) {
     /** Turns listening on; asks for the permissions first when they are missing. */
     fun enable(thenStart: Boolean) {
         val missing = listOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.POST_NOTIFICATIONS).filterNot(::granted)
-        if (Manifest.permission.BLUETOOTH_CONNECT !in missing) {
+        if (missing.isEmpty()) {
             app.turnOn()
             if (thenStart) app.session.start()
         } else {
+            // The answer turns listening on. Whoops works without the notification permission, with no countdown.
             startAfterGrant = thenStart
+            permissions.launch(missing.toTypedArray())
         }
-        if (missing.isNotEmpty()) permissions.launch(missing.toTypedArray())
+    }
+
+    // The strap works: ask the user once to link it to Whoops. Then Android keeps Whoops running near the strap,
+    // with no notification (DESIGN §6). Without the link, Whoops would hear a double tap only while it is open.
+    val dialog = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {}
+    var linking by rememberSaveable { mutableStateOf(false) }
+    val address = state.address
+    LaunchedEffect(address) {
+        if (address == null || linking || Presence.linked(context, address)) return@LaunchedEffect
+        linking = true
+        Presence.link(context, address, onDialog = { dialog.launch(IntentSenderRequest.Builder(it).build()) }) { ok ->
+            linking = false
+            if (ok) {
+                Presence.watch(context, true)
+            } else {
+                app.turnOff()
+                scope.launch { snackbar.showSnackbar("Whoops needs the link to the WHOOP to hear a double tap in the background") }
+            }
+        }
     }
 
     Scaffold(
@@ -225,7 +247,10 @@ private fun Length(seconds: Int, enabled: Boolean, onChange: (Int) -> Unit) {
             PRESETS.forEachIndexed { i, s ->
                 SegmentedButton(
                     selected = seconds == s,
-                    onClick = { onChange(s) },
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                        onChange(s)
+                    },
                     shape = SegmentedButtonDefaults.itemShape(i, PRESETS.size),
                     enabled = enabled,
                     // No check mark: with it, "1:30" does not fit in a fifth of a narrow phone.

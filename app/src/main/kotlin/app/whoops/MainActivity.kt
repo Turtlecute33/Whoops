@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.lifecycleScope
-import app.whoops.rest.RestService
 import app.whoops.ui.nav.AppNav
 import app.whoops.ui.nav.Navigator
 import app.whoops.ui.theme.WhoopsTheme
@@ -37,17 +36,15 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        // After a reboot or an update the service is not running: start it again when the user wants it on.
         lifecycleScope.launch {
             app.ready.first { it }
             if (!app.prefs.settings.on) return@launch
             if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED) {
-                RestService.start(this@MainActivity)
                 // A strap paired or allowed while Whoops waited: look for it now, not at the next slow retry.
                 app.session.retry()
             } else {
-                // The permission went away while Whoops did not run: the switch must not show "on" with no service.
-                app.prefs.update { it.copy(on = false) }
+                // The permission went away while Whoops did not run: the switch must not show "on" when Whoops does not listen.
+                app.turnOff()
             }
         }
     }

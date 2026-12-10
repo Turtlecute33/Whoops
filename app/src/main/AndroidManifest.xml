@@ -6,7 +6,12 @@
 
     <!-- Finds the WHOOP among the paired devices and connects to it. No scan: the WHOOP app paired it already. -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
-    <!-- The service that listens to the strap, and the notification with the countdown during a rest. -->
+    <!-- Android keeps Whoops running while the strap that the user linked to it is connected or near. So Whoops
+         needs no service and no notification while it waits for a double tap. -->
+    <uses-permission android:name="android.permission.REQUEST_OBSERVE_COMPANION_DEVICE_PRESENCE" />
+    <!-- A double tap starts the countdown service also when Whoops is not on the screen. -->
+    <uses-permission android:name="android.permission.REQUEST_COMPANION_START_FOREGROUND_SERVICES_FROM_BACKGROUND" />
+    <!-- The service that runs during a rest, and its notification with the countdown. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -18,6 +23,7 @@
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="true" />
+    <uses-feature android:name="android.software.companion_device_setup" android:required="true" />
 
     <application
         android:name=".WhoopsApp"
@@ -46,6 +52,16 @@
             android:name=".rest.RestService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
+
+        <!-- Only Android can bind it: the permission is a signature permission of the system. -->
+        <service
+            android:name=".strap.Presence"
+            android:exported="false"
+            android:permission="android.permission.BIND_COMPANION_DEVICE_SERVICE">
+            <intent-filter>
+                <action android:name="android.companion.CompanionDeviceService" />
+            </intent-filter>
+        </service>
 
         <!-- Only adb tooling uses this exported receiver of profileinstaller. Only the launcher activity is exported. -->
         <receiver

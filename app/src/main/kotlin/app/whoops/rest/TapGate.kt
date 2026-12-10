@@ -5,8 +5,8 @@ import app.whoops.strap.EventTime
 /**
  * Lets each real double tap through once (DESIGN §5). The strap can send a stored event again later (for example
  * during a sync of the WHOOP app). So a tap with a strap time counts once, and only when it is new: not before
- * Whoops started to listen, and not older than a few minutes. A tap with no time, or from a strap with no set
- * clock, counts after a short pause.
+ * Whoops started to listen, and not older than a few minutes. One trigger gives one rest start: no tap counts
+ * during a pause after a counted tap and after each vibration that Whoops asks for.
  */
 class TapGate(private val sinceSeconds: Long) {
     private val seen = ArrayDeque<EventTime>()
@@ -21,15 +21,25 @@ class TapGate(private val sinceSeconds: Long) {
             if (seen.size > SEEN) seen.removeFirst()
             if (time.seconds < sinceSeconds - SLACK_SECONDS || time.seconds < nowSeconds - MAX_AGE_SECONDS) return false
         }
-        if (nowMs - lastMs < DEBOUNCE_MS) return false
+        if (nowMs - lastMs < PAUSE_MS) return false
         lastMs = nowMs
         return true
+    }
+
+    /**
+     * Whoops asked for a vibration at [nowMs], so the pause starts again. A second event of the same tap, or a tap
+     * that the strap reads in its own vibration, must not start the rest again.
+     */
+    fun hold(nowMs: Long) {
+        lastMs = nowMs
     }
 
     private companion object {
         /** A strap time before November 2023 means that the strap clock was never set. */
         const val CLOCK_SET = 1_700_000_000L
-        const val DEBOUNCE_MS = 1_500L
+
+        /** Longer than the wait for a busy strap, the longest pattern and the delay of an event together. */
+        const val PAUSE_MS = 5_000L
         const val SLACK_SECONDS = 120L
         const val MAX_AGE_SECONDS = 300L
         const val SEEN = 32

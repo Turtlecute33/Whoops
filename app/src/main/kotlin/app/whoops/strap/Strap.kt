@@ -61,6 +61,9 @@ class Strap(
     var link = Link.OFF
         private set
 
+    /** The address of the strap of the current connection. */
+    val address: String? get() = gatt?.device?.address
+
     fun start() {
         if (running) return
         running = true

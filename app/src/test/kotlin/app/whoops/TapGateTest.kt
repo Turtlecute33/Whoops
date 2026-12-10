@@ -23,7 +23,18 @@ class TapGateTest {
         val g = TapGate(start)
         assertTrue(g.accept(EventTime(start + 10, 0), start + 10, 10_000))
         assertFalse(g.accept(EventTime(start + 11, 0), start + 11, 11_000))
-        assertTrue(g.accept(EventTime(start + 12, 0), start + 12, 12_000))
+        assertTrue(g.accept(EventTime(start + 16, 0), start + 16, 16_000))
+    }
+
+    @Test
+    fun aTapJustAfterAVibrationDoesNotCount() {
+        val g = TapGate(start)
+        // Start in the app at 10 s: the strap vibrates and sends a tap 2 s later.
+        g.hold(10_000)
+        val echo = EventTime(start + 12, 0)
+        assertFalse(g.accept(echo, start + 12, 12_000))
+        assertFalse(g.accept(echo, start + 70, 70_000))
+        assertTrue(g.accept(EventTime(start + 16, 0), start + 16, 16_000))
     }
 
     @Test
@@ -62,13 +73,13 @@ class TapGateTest {
         val g = TapGate(start)
         assertTrue(g.accept(null, start, 1_000))
         assertFalse(g.accept(null, start, 1_500))
-        assertTrue(g.accept(null, start, 3_000))
+        assertTrue(g.accept(null, start, 7_000))
     }
 
     @Test
     fun aStrapWithNoSetClockStillWorks() {
         val g = TapGate(start)
         assertTrue(g.accept(EventTime(1_000, 0), start + 1, 1_000))
-        assertTrue(g.accept(EventTime(1_000, 0), start + 5, 5_000))
+        assertTrue(g.accept(EventTime(1_000, 0), start + 7, 7_000))
     }
 }

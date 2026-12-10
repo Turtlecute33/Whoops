@@ -8,6 +8,7 @@ import android.os.SystemClock
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.VibratorManager
+import android.util.Log
 import androidx.compose.runtime.Immutable
 import app.whoops.data.Prefs
 import app.whoops.strap.Buzz
@@ -27,15 +28,16 @@ sealed interface Rest {
     data class Running(val totalMs: Long, val endsAt: Long, val endsAtWall: Long) : Rest
 }
 
+/** [address]: the strap, while the link is ready. */
 @Immutable
-data class State(val link: Link = Link.OFF, val rest: Rest = Rest.Idle)
+data class State(val link: Link = Link.OFF, val rest: Rest = Rest.Idle, val address: String? = null)
 
 /**
  * The rest timer and the strap (DESIGN §2). A double tap, or Start, begins a rest; the strap vibrates at the start
  * and at the end. When the strap is not connected, the phone vibrates. All work runs on one background thread;
- * [state] is the only output.
+ * [state] is the output, and each rest start also starts [RestService].
  */
-class Session(context: Context, private val prefs: Prefs) {
+class Session(private val context: Context, private val prefs: Prefs) {
     private val handler = Handler(HandlerThread("whoops").apply { start() }.looper)
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
@@ -43,7 +45,7 @@ class Session(context: Context, private val prefs: Prefs) {
     private val strap = Strap(
         context = context,
         handler = handler,
-        onLink = { link -> _state.update { it.copy(link = link) } },
+        onLink = ::linked,
         onDoubleTap = ::tapped,
         onBuzzLost = ::phone,
     )
@@ -53,7 +55,7 @@ class Session(context: Context, private val prefs: Prefs) {
     private val vibrator = context.getSystemService(VibratorManager::class.java).defaultVibrator
     private var gate = TapGate(0)
 
-    /** The service started: connect to the strap. */
+    /** Whoops is on: connect to the strap. */
     fun attach() {
         handler.post {
             gate = TapGate(System.currentTimeMillis() / 1000)
@@ -61,7 +63,7 @@ class Session(context: Context, private val prefs: Prefs) {
         }
     }
 
-    /** The service stopped: end the rest and let the strap go. */
+    /** Whoops is off: end the rest and let the strap go. */
     fun detach() {
         handler.post {
             finish(buzz = false)
@@ -88,8 +90,17 @@ class Session(context: Context, private val prefs: Prefs) {
         handler.post(strap::retry)
     }
 
+    private fun linked(link: Link) {
+        val address = if (link == Link.READY) strap.address else null
+        _state.update { it.copy(link = link, address = address) }
+    }
+
     private fun tapped(time: EventTime?) {
-        if (gate.accept(time, System.currentTimeMillis() / 1000, SystemClock.elapsedRealtime())) begin()
+        val now = System.currentTimeMillis() / 1000
+        val counted = gate.accept(time, now, SystemClock.elapsedRealtime())
+        // The age tells a tap of this moment (about 0 s) from a stored tap that the strap sends again later.
+        Log.w(TAG, "tap age=${time?.let { now - it.seconds }} s counted=$counted")
+        if (counted) begin()
     }
 
     private fun begin() {
@@ -101,6 +112,7 @@ class Session(context: Context, private val prefs: Prefs) {
         wake.acquire(total + TAIL_MS)
         handler.removeCallbacks(tick)
         handler.postDelayed(tick, total)
+        RestService.start(context)
         buzz(s.start)
     }
 
@@ -128,6 +140,8 @@ class Session(context: Context, private val prefs: Prefs) {
     }
 
     private fun buzz(buzz: Buzz) {
+        // Also for Start in the app, the end and a preview: each of them makes the strap vibrate (DESIGN §5).
+        gate.hold(SystemClock.elapsedRealtime())
         if (!strap.buzz(buzz)) phone(buzz)
     }
 
@@ -139,6 +153,7 @@ class Session(context: Context, private val prefs: Prefs) {
     }
 
     private companion object {
+        const val TAG = "Whoops"
         const val TAIL_MS = 12_000L
     }
 }
