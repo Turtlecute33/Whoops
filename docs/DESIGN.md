@@ -19,6 +19,7 @@ account, the WHOOP developer API (it is read-only cloud data and has no vibratio
 
 - A double tap or Start begins a rest. A double tap during a rest starts it again from the full
   length, but not in the first 5 s (§5). Stop ends the rest with no vibration.
+- The double tap that stops an alarm of the strap does not begin a rest (§5).
 - Start vibration: Tap, Short or Double (default). End vibration: Long (default), Triple or Alarm.
   Each choice plays once when the user picks it.
 - Rest length: 15 s to 15 min in steps of 15 s, with presets 1:00, 1:30, 2:00, 3:00, 5:00.
@@ -38,7 +39,8 @@ account, the WHOOP developer API (it is read-only cloud data and has no vibratio
 - Order on each connection: MTU 517, service discovery, notifications on `fd4b0004` only,
   hello (research P-05), then ready. A setup that is not ready 20 s after the connection starts
   again, so a lost Android callback cannot hold the link at "Connecting…".
-- Whoops subscribes only to events. Heart rate and history (other channels) do not wake the app.
+- Whoops subscribes only to events, and reads only the double tap and the start of an alarm. Heart
+  rate and history (other channels) do not wake the app.
 - First a direct connection; after a loss a background connection (`autoConnect`), which Android
   completes at low power when the strap is in range again. The background connection starts at once
   after a loss, not after a delay: a delay on the handler waits for the CPU when the phone sleeps.
@@ -72,6 +74,12 @@ The strap can send a stored event again during a sync (research P-06). `TapGate`
   rest again. The pause is longer than the wait for a busy strap (about 2 s), the longest pattern
   and the delay of an event together. A tap that the pause refuses is still recorded, so that its
   copy in a later sync does not count;
+- no tap counts for 300 s after an alarm event of the strap (events 57 and 58, research P-06): a
+  double tap also stops the alarm, and an alarm rings for 255 s at most. The time of the alarm is
+  its strap time, so a stored alarm that the strap sends again later stops no tap of this moment.
+  The rule covers the full time, not only the first tap, because the user can tap more than one
+  time to stop an alarm;
+- each alarm event writes one warning to the log with its age;
 - each tap event writes one warning to the log: its age (phone clock minus strap time, in seconds)
   and whether it counted. So `adb logcat` shows a second event, and tells a tap of this moment
   from a stored tap that the strap sends again.
@@ -128,7 +136,7 @@ The strap can send a stored event again during a sync (research P-06). `TapGate`
 - `allowBackup="false"` and data extraction rules that exclude all data.
 - `memtagMode="sync"`.
 - Release logs: no `Log.v/d/i`; warnings carry only status codes, exception class names and the
-  age of a tap event (§5).
+  age of a tap event or an alarm event (§5).
 - Writes to the strap: only the hello (command 145) and vibrations (command 19) with tested
   effect values. No other command.
 

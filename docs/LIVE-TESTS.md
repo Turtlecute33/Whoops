@@ -70,3 +70,10 @@ saw the tap) and whether the app shows "Connected".
 1. Turn on Whoops. Restart the phone and unlock it. Do not open Whoops.
 2. Wait until the WHOOP app shows the strap as connected. Double tap the strap.
 3. Expected: the rest starts. If not, write it down: then Whoops needs one start after a restart.
+
+## L-10 Alarm
+
+1. In the WHOOP app, set an alarm 2 min from now. Keep Whoops on.
+2. When the strap rings, double tap it to stop the alarm.
+3. Expected: the alarm stops and no rest starts. The log has a line `alarm age=… s`.
+4. Wait 5 min after the alarm, then double tap. Expected: a rest starts.

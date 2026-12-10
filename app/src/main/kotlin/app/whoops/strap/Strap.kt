@@ -26,7 +26,7 @@ enum class Link { OFF, NO_PERMISSION, BLUETOOTH_OFF, NOT_PAIRED, UNSUPPORTED, CO
 /**
  * The Bluetooth LE link to a WHOOP 5.0 or MG (DESIGN §3). It uses the pairing that the WHOOP app made: Android
  * shares one connection between the apps, so both stay connected and Whoops never asks for a new pairing. It
- * listens only to the events channel (double tap) and writes only the hello and vibrations. A vibration that
+ * listens only to the events channel (double tap, alarm) and writes only the hello and vibrations. A vibration that
  * does not reach the strap goes to [onBuzzLost], so that the phone can vibrate instead.
  *
  * All methods and callbacks run on [handler]; no state is shared with other threads.
@@ -37,6 +37,7 @@ class Strap(
     private val handler: Handler,
     private val onLink: (Link) -> Unit,
     private val onDoubleTap: (EventTime?) -> Unit,
+    private val onAlarm: (EventTime?) -> Unit,
     private val onBuzzLost: (Buzz) -> Unit,
 ) {
     private val manager: BluetoothManager? = context.getSystemService(BluetoothManager::class.java)
@@ -341,7 +342,10 @@ class Strap(
         override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray) {
             if (g != gatt || c.uuid != EVENTS_CHAR) return
             for (f in events.feed(value)) {
-                if (Frame.event(f) == Frame.DOUBLE_TAP) onDoubleTap(Frame.eventTime(f))
+                when (Frame.event(f)) {
+                    Frame.DOUBLE_TAP -> onDoubleTap(Frame.eventTime(f))
+                    Frame.ALARM_STRAP, Frame.ALARM_APP -> onAlarm(Frame.eventTime(f))
+                }
             }
         }
     }

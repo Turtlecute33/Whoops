@@ -22,6 +22,8 @@ object Frame {
     const val HELLO = 0x91 // Command 145, GET_HELLO.
     const val HAPTICS = 0x13 // Command 19, RUN_HAPTIC_PATTERN_MAVERICK.
     const val DOUBLE_TAP = 14 // Event 14.
+    const val ALARM_STRAP = 57 // Event 57: an alarm that the strap keeps started to ring.
+    const val ALARM_APP = 58 // Event 58: an alarm that the WHOOP app sent started to ring.
 
     private const val SOF = 0xAA
     private const val HEADER = 8

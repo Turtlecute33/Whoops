@@ -6,11 +6,13 @@ import app.whoops.strap.EventTime
  * Lets each real double tap through once (DESIGN §5). The strap can send a stored event again later (for example
  * during a sync of the WHOOP app). So a tap with a strap time counts once, and only when it is new: not before
  * Whoops started to listen, and not older than a few minutes. One trigger gives one rest start: no tap counts
- * during a pause after a counted tap and after each vibration that Whoops asks for.
+ * during a pause after a counted tap and after each vibration that Whoops asks for. A double tap also stops an
+ * alarm of the strap, so no tap counts while an alarm can ring.
  */
 class TapGate(private val sinceSeconds: Long) {
     private val seen = ArrayDeque<EventTime>()
     private var lastMs = Long.MIN_VALUE / 2
+    private var alarmSeconds = Long.MIN_VALUE / 2
 
     /** [nowSeconds]: the phone clock (Unix seconds). [nowMs]: elapsed time since boot. */
     fun accept(time: EventTime?, nowSeconds: Long, nowMs: Long): Boolean {
@@ -21,9 +23,20 @@ class TapGate(private val sinceSeconds: Long) {
             if (seen.size > SEEN) seen.removeFirst()
             if (time.seconds < sinceSeconds - SLACK_SECONDS || time.seconds < nowSeconds - MAX_AGE_SECONDS) return false
         }
+        val at = time?.seconds?.takeIf { it >= CLOCK_SET } ?: nowSeconds
+        if (at >= alarmSeconds - SLACK_SECONDS && at <= alarmSeconds + ALARM_SECONDS) return false
         if (nowMs - lastMs < PAUSE_MS) return false
         lastMs = nowMs
         return true
+    }
+
+    /**
+     * An alarm of the strap started to ring at [time]. A stored alarm that the strap sends again later has its old
+     * time, so it stops no tap of this moment. An event with no time, or from a strap with no set clock, is of
+     * this moment.
+     */
+    fun alarm(time: EventTime?, nowSeconds: Long) {
+        alarmSeconds = time?.seconds?.takeIf { it >= CLOCK_SET } ?: nowSeconds
     }
 
     /**
@@ -41,6 +54,9 @@ class TapGate(private val sinceSeconds: Long) {
         /** Longer than the wait for a busy strap, the longest pattern and the delay of an event together. */
         const val PAUSE_MS = 5_000L
         const val SLACK_SECONDS = 120L
+
+        /** An alarm rings for 255 s at most (research P-06). The rest of the time is for the clocks. */
+        const val ALARM_SECONDS = 300L
         const val MAX_AGE_SECONDS = 300L
         const val SEEN = 32
     }

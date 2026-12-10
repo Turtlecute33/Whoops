@@ -106,6 +106,15 @@ lift log (S3, v11.8.0).
 The strap can send stored events again during a history sync (S3, kvnloo/noop PR 164). Whoops
 counts each strap time once (`TapGate`).
 
+A double tap also stops an alarm of the strap. Event 57 is `STRAP_DRIVEN_ALARM_EXECUTED` and event
+58 is `APP_DRIVEN_ALARM_EXECUTED` (S1, S2; the names come from the WHOOP app, not from captured
+traffic). The alarm pattern has its length in one byte, `alarmDurationInSeconds` (S1, command 66),
+so an alarm rings for 255 s at most. Whoops counts no tap for 300 s after an alarm event
+(`TapGate`).
+
+VERIFY (device): the strap sends event 57 or 58 on `fd4b0004` when an alarm starts to ring, before
+the double tap that stops it. No public source confirms it with captured traffic.
+
 VERIFY (device): a double tap on the worn strap sends event 14 while the WHOOP app is connected.
 This is the main open question: no public source confirms it for the 5.0 / MG on the wrist.
 

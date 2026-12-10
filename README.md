@@ -35,7 +35,8 @@ A firmware update of the strap can change that protocol; then Whoops needs an up
 
 ## Features
 
-- **Double tap to start.** A double tap during a rest starts it again from the full length.
+- **Double tap to start.** A double tap during a rest starts it again from the full length. The
+  double tap that stops a WHOOP alarm does not start a rest.
 - **Rest length**: 15 s to 15 min in steps of 15 s, and the presets 1:00, 1:30, 2:00, 3:00 and 5:00.
 - **Vibrations that you choose**: Tap, Short or Double at the start; Long, Triple or Alarm at the
   end. Each choice plays once on the strap when you pick it.
@@ -70,8 +71,8 @@ A firmware update of the strap can change that protocol; then Whoops needs an up
 
 - No `INTERNET` permission: Whoops cannot connect to any server.
 - No analytics, no crash reporting, no Google Play Services, no third-party SDKs, no account.
-- Whoops reads no health data. It listens only to strap events (the double tap), not to heart rate
-  or history.
+- Whoops reads no health data. It listens only to strap events (the double tap and the start of
+  an alarm), not to heart rate or history.
 - Settings stay in the app's private storage, out of cloud backup and device transfer.
 
 ## Download

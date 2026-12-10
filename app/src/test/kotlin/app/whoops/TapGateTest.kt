@@ -82,4 +82,31 @@ class TapGateTest {
         assertTrue(g.accept(EventTime(1_000, 0), start + 1, 1_000))
         assertTrue(g.accept(EventTime(1_000, 0), start + 7, 7_000))
     }
+
+    @Test
+    fun theTapThatStopsAnAlarmDoesNotCount() {
+        val g = TapGate(start)
+        g.alarm(EventTime(start + 100, 0), start + 100)
+        assertFalse(g.accept(EventTime(start + 120, 0), start + 120, 120_000))
+        // A second try some seconds later, while the alarm can still ring.
+        assertFalse(g.accept(EventTime(start + 130, 0), start + 130, 130_000))
+        assertTrue(g.accept(EventTime(start + 401, 0), start + 401, 401_000))
+    }
+
+    @Test
+    fun aStoredAlarmDoesNotStopATapOfThisMoment() {
+        val g = TapGate(start)
+        // During a sync, the strap sends the alarm of this morning again.
+        g.alarm(EventTime(start - 30_000, 0), start + 50)
+        assertTrue(g.accept(EventTime(start + 60, 0), start + 60, 60_000))
+    }
+
+    @Test
+    fun anAlarmWithNoTimeIsOfThisMoment() {
+        val g = TapGate(start)
+        g.alarm(null, start + 100)
+        assertFalse(g.accept(null, start + 110, 110_000))
+        assertFalse(g.accept(EventTime(start + 112, 0), start + 112, 112_000))
+        assertTrue(g.accept(null, start + 401, 401_000))
+    }
 }

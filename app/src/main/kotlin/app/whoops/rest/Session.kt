@@ -47,6 +47,7 @@ class Session(private val context: Context, private val prefs: Prefs) {
         handler = handler,
         onLink = ::linked,
         onDoubleTap = ::tapped,
+        onAlarm = ::alarm,
         onBuzzLost = ::phone,
     )
     private val wake = context.getSystemService(PowerManager::class.java)
@@ -101,6 +102,13 @@ class Session(private val context: Context, private val prefs: Prefs) {
         // The age tells a tap of this moment (about 0 s) from a stored tap that the strap sends again later.
         Log.w(TAG, "tap age=${time?.let { now - it.seconds }} s counted=$counted")
         if (counted) begin()
+    }
+
+    private fun alarm(time: EventTime?) {
+        val now = System.currentTimeMillis() / 1000
+        gate.alarm(time, now)
+        // The age tells an alarm of this moment from a stored event, as for a tap.
+        Log.w(TAG, "alarm age=${time?.let { now - it.seconds }} s")
     }
 
     private fun begin() {
