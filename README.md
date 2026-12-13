@@ -37,6 +37,8 @@ A firmware update of the strap can change that protocol; then Whoops needs an up
 
 - **Double tap to start.** A double tap during a rest starts it again from the full length. The
   double tap that stops a WHOOP alarm does not start a rest.
+- **Double double tap**: an option for fewer false starts. A rest starts only after two double
+  taps in 3 s.
 - **Rest length**: 15 s to 15 min in steps of 15 s, and the presets 1:00, 1:30, 2:00, 3:00 and 5:00.
 - **Vibrations that you choose**: Tap, Short or Double at the start; Long, Triple or Alarm at the
   end. Each choice plays once on the strap when you pick it.

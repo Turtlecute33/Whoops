@@ -98,7 +98,7 @@ class Session(private val context: Context, private val prefs: Prefs) {
 
     private fun tapped(time: EventTime?) {
         val now = System.currentTimeMillis() / 1000
-        val counted = gate.accept(time, now, SystemClock.elapsedRealtime())
+        val counted = gate.accept(time, now, SystemClock.elapsedRealtime(), prefs.settings.twice)
         // The age tells a tap of this moment (about 0 s) from a stored tap that the strap sends again later.
         Log.w(TAG, "tap age=${time?.let { now - it.seconds }} s counted=$counted")
         if (counted) begin()

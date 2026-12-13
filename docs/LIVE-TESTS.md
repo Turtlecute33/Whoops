@@ -77,3 +77,12 @@ saw the tap) and whether the app shows "Connected".
 2. When the strap rings, double tap it to stop the alarm.
 3. Expected: the alarm stops and no rest starts. The log has a line `alarm age=… s`.
 4. Wait 5 min after the alarm, then double tap. Expected: a rest starts.
+
+## L-11 Double double tap
+
+1. Settings › Double double tap: turn it on.
+2. Double tap the strap one time. Expected: no vibration, and no rest starts.
+3. Double tap two times, with less than 3 s between them. Expected: the strap vibrates once, and
+   the rest starts.
+4. Double tap one time, wait 5 s, double tap one time again. Expected: no rest starts.
+5. Do a set with the option on. Expected: no rest starts by itself.

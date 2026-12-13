@@ -7,13 +7,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** The user's choices. [on]: Whoops listens to the strap. [seconds]: the rest length. */
+/**
+ * The user's choices. [on]: Whoops listens to the strap. [seconds]: the rest length. [twice]: a rest starts only
+ * after two double taps (DESIGN §5).
+ */
 @Immutable
 data class Settings(
     val on: Boolean = false,
     val seconds: Int = 180,
     val start: Buzz = Buzz.DOUBLE,
     val end: Buzz = Buzz.LONG,
+    val twice: Boolean = false,
 ) {
     companion object {
         const val MIN_SECONDS = 15
@@ -43,6 +47,7 @@ class Prefs(context: Context) {
                 seconds = sp.getInt(SECONDS, d.seconds).coerceIn(Settings.MIN_SECONDS, Settings.MAX_SECONDS),
                 start = buzz(sp.getString(START, null), d.start),
                 end = buzz(sp.getString(END, null), d.end),
+                twice = sp.getBoolean(TWICE, d.twice),
             )
             loaded = true
         }
@@ -63,6 +68,7 @@ class Prefs(context: Context) {
             .putInt(SECONDS, s.seconds)
             .putString(START, s.start.name)
             .putString(END, s.end.name)
+            .putBoolean(TWICE, s.twice)
             .apply()
     }
 
@@ -73,5 +79,6 @@ class Prefs(context: Context) {
         const val SECONDS = "seconds"
         const val START = "start"
         const val END = "end"
+        const val TWICE = "twice"
     }
 }

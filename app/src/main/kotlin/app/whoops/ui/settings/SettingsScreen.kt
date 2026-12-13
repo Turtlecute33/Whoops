@@ -38,6 +38,7 @@ import app.whoops.ui.Bar
 import app.whoops.ui.GroupItem
 import app.whoops.ui.ItemRow
 import app.whoops.ui.SectionTitle
+import app.whoops.ui.SwitchItem
 import app.whoops.ui.nav.Navigator
 
 @Composable
@@ -55,6 +56,13 @@ fun SettingsScreen(nav: Navigator) {
             Modifier.fillMaxSize().padding(top = padding.calculateTopPadding(), start = padding.calculateStartPadding(dir), end = padding.calculateEndPadding(dir))
                 .verticalScroll(rememberScrollState()).padding(bottom = 32.dp + padding.calculateBottomPadding()),
         ) {
+            SectionTitle("Tap")
+            SwitchItem(
+                0, 1, "Double double tap", s.twice,
+                onChange = { on -> app.prefs.update { it.copy(twice = on) } },
+                subtitle = "Two double taps in 3 s start a rest. Fewer false starts.",
+            )
+
             SectionTitle("Buzz")
             GroupItem(0, 2, onClick = { picking = "start" }) { ItemRow("Rest starts", s.start.label) }
             GroupItem(1, 2, onClick = { picking = "end" }) { ItemRow("Rest ends", s.end.label) }

@@ -20,6 +20,8 @@ account, the WHOOP developer API (it is read-only cloud data and has no vibratio
 - A double tap or Start begins a rest. A double tap during a rest starts it again from the full
   length, but not in the first 5 s (§5). Stop ends the rest with no vibration.
 - The double tap that stops an alarm of the strap does not begin a rest (§5).
+- Settings › Double double tap (off by default): a rest begins only after two double taps in 3 s
+  (§5). The strap can see a double tap in a bump, and two in 3 s are much less likely.
 - Start vibration: Tap, Short or Double (default). End vibration: Long (default), Triple or Alarm.
   Each choice plays once when the user picks it.
 - Rest length: 15 s to 15 min in steps of 15 s, with presets 1:00, 1:30, 2:00, 3:00, 5:00.
@@ -79,6 +81,10 @@ The strap can send a stored event again during a sync (research P-06). `TapGate`
   its strap time, so a stored alarm that the strap sends again later stops no tap of this moment.
   The rule covers the full time, not only the first tap, because the user can tap more than one
   time to stop an alarm;
+- with Double double tap on: a tap that passes all the rules above only arms the filter. The next
+  tap that passes them in 3 s counts. The first tap gets no vibration, because a vibration starts
+  the pause and the pause stops the second tap. A tap after 3 s is a new first tap. A vibration
+  clears the first tap. The same event two times (same strap time) is still one tap;
 - each alarm event writes one warning to the log with its age;
 - each tap event writes one warning to the log: its age (phone clock minus strap time, in seconds)
   and whether it counted. So `adb logcat` shows a second event, and tells a tap of this moment

@@ -109,4 +109,40 @@ class TapGateTest {
         assertFalse(g.accept(EventTime(start + 112, 0), start + 112, 112_000))
         assertTrue(g.accept(null, start + 401, 401_000))
     }
+
+    @Test
+    fun withTwiceOneTapDoesNotCount() {
+        val g = TapGate(start)
+        assertFalse(g.accept(EventTime(start + 10, 0), start + 10, 10_000, twice = true))
+        // A second tap after the window is a new first tap.
+        assertFalse(g.accept(EventTime(start + 14, 0), start + 14, 14_000, twice = true))
+    }
+
+    @Test
+    fun withTwiceTwoTapsCloseTogetherCount() {
+        val g = TapGate(start)
+        assertFalse(g.accept(EventTime(start + 10, 0), start + 10, 10_000, twice = true))
+        assertTrue(g.accept(EventTime(start + 11, 0), start + 11, 11_500, twice = true))
+        // During the pause, a tap does not arm the gate.
+        assertFalse(g.accept(EventTime(start + 13, 0), start + 13, 13_000, twice = true))
+        assertFalse(g.accept(EventTime(start + 17, 0), start + 17, 17_000, twice = true))
+        assertTrue(g.accept(EventTime(start + 18, 0), start + 18, 18_000, twice = true))
+    }
+
+    @Test
+    fun withTwiceTheSameTapAgainDoesNotCount() {
+        val g = TapGate(start)
+        val t = EventTime(start + 10, 0)
+        assertFalse(g.accept(t, start + 10, 10_000, twice = true))
+        assertFalse(g.accept(t, start + 10, 10_200, twice = true))
+    }
+
+    @Test
+    fun withTwiceAVibrationClearsTheFirstTap() {
+        val g = TapGate(start)
+        assertFalse(g.accept(EventTime(start + 10, 0), start + 10, 10_000, twice = true))
+        g.hold(10_500)
+        assertFalse(g.accept(EventTime(start + 16, 0), start + 16, 16_000, twice = true))
+        assertTrue(g.accept(EventTime(start + 17, 0), start + 17, 17_000, twice = true))
+    }
 }
