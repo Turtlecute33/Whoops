@@ -79,7 +79,7 @@ A firmware update of the strap can change that protocol; then Whoops needs an up
 
 ## Download
 
-Get the APK from [Releases](https://github.com/Turtlecute33/Whoops/releases). Whoops is new software.
+Get the APK from [Releases](https://github.com/Turtlecute33/Whoops/releases).
 Report problems in [Issues](https://github.com/Turtlecute33/Whoops/issues).
 
 Before you install, check the signing certificate. Its SHA-256 fingerprint is:
