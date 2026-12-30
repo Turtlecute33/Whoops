@@ -1,9 +1,7 @@
 package app.whoops
 
-import android.Manifest
 import android.app.Application
 import android.content.Context
-import android.content.pm.PackageManager
 import android.os.StrictMode
 import app.whoops.data.Prefs
 import app.whoops.rest.Session
@@ -33,24 +31,22 @@ class WhoopsApp : Application() {
         scope.launch(Dispatchers.IO) {
             prefs.load()
             // Android starts the process when the strap comes near (Presence), or the user opens the app. Listen
-            // again at once. Without the permission, the activity turns the switch off.
-            if (prefs.settings.on && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED) {
-                session.attach()
-            }
+            // again at once. Without the permission, the strap link waits, and the activity turns the switch off.
+            if (prefs.settings.on) session.attach()
             _ready.value = true
+            // Does nothing when Android watches already. It repairs a link whose answer never reached Whoops.
+            Presence.watch(this@WhoopsApp)
         }
     }
 
     /** Listen to the strap. The caller has the Nearby devices permission. */
     fun turnOn() {
         prefs.update { it.copy(on = true) }
-        Presence.watch(this, true)
         session.attach()
     }
 
     fun turnOff() {
         prefs.update { it.copy(on = false) }
-        Presence.watch(this, false)
         session.detach()
     }
 

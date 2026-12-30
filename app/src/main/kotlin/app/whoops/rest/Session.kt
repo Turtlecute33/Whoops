@@ -24,8 +24,8 @@ import kotlinx.coroutines.flow.update
 sealed interface Rest {
     data object Idle : Rest
 
-    /** [endsAt]: `SystemClock.elapsedRealtime()` at the end. [endsAtWall]: the same moment on the wall clock. */
-    data class Running(val totalMs: Long, val endsAt: Long, val endsAtWall: Long) : Rest
+    /** [endsAt]: `SystemClock.elapsedRealtime()` at the end. */
+    data class Running(val totalMs: Long, val endsAt: Long) : Rest
 }
 
 /** [address]: the strap, while the link is ready. */
@@ -54,12 +54,12 @@ class Session(private val context: Context, private val prefs: Prefs) {
         .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "whoops:rest")
         .apply { setReferenceCounted(false) }
     private val vibrator = context.getSystemService(VibratorManager::class.java).defaultVibrator
-    private var gate = TapGate(0)
+    private val gate = TapGate()
 
     /** Whoops is on: connect to the strap. */
     fun attach() {
         handler.post {
-            gate = TapGate(System.currentTimeMillis() / 1000)
+            gate.listen(SystemClock.elapsedRealtime())
             strap.start()
         }
     }
@@ -114,7 +114,7 @@ class Session(private val context: Context, private val prefs: Prefs) {
     private fun begin() {
         val s = prefs.settings
         val total = s.seconds * 1000L
-        _state.update { it.copy(rest = Rest.Running(total, SystemClock.elapsedRealtime() + total, System.currentTimeMillis() + total)) }
+        _state.update { it.copy(rest = Rest.Running(total, SystemClock.elapsedRealtime() + total)) }
         // The CPU stays on until the end, so that the end comes on time also with the screen off (DESIGN §6).
         // A timeout: the lock can never stay held.
         wake.acquire(total + TAIL_MS)
@@ -135,6 +135,8 @@ class Session(private val context: Context, private val prefs: Prefs) {
 
     private fun finish(buzz: Boolean) {
         handler.removeCallbacks(tick)
+        // Stop gives no vibration: also not the one of the start, when it still waits for the strap.
+        if (!buzz) strap.cancelBuzz()
         val running = _state.value.rest is Rest.Running
         _state.update { it.copy(rest = Rest.Idle) }
         if (buzz && running) {

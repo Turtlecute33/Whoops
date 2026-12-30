@@ -16,16 +16,18 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Handler
+import android.os.SystemClock
 import android.util.Log
 import java.util.UUID
 
 /** The state of the link to the strap, in the order of the checks. */
-enum class Link { OFF, NO_PERMISSION, BLUETOOTH_OFF, NOT_PAIRED, UNSUPPORTED, CONNECTING, READY }
+enum class Link { OFF, NO_PERMISSION, BLUETOOTH_OFF, NOT_FOUND, NOT_PAIRED, UNSUPPORTED, CONNECTING, READY }
 
 /**
- * The Bluetooth LE link to a WHOOP 5.0 or MG (DESIGN §3). It uses the pairing that the WHOOP app made: Android
- * shares one connection between the apps, so both stay connected and Whoops never asks for a new pairing. It
+ * The Bluetooth LE link to a WHOOP 5.0 or MG (DESIGN §3). It uses the connection and the pairing of the WHOOP app:
+ * Android shares one connection between the apps, so both stay connected and Whoops never asks for a new pairing. It
  * listens only to the events channel (double tap, alarm) and writes only the hello and vibrations. A vibration that
  * does not reach the strap goes to [onBuzzLost], so that the phone can vibrate instead.
  *
@@ -42,6 +44,12 @@ class Strap(
 ) {
     private val manager: BluetoothManager? = context.getSystemService(BluetoothManager::class.java)
     private var gatt: BluetoothGatt? = null
+
+    /** The device of [gatt] is in the paired list. */
+    private var paired = false
+
+    /** The device of [gatt] is a WHOOP, by its name, its link to Whoops or its services. */
+    private var known = false
     private var command: BluetoothGattCharacteristic? = null
     private var stage = Stage.IDLE
     private var running = false
@@ -53,10 +61,19 @@ class Strap(
     private val queue = ArrayDeque<Write>()
     private var inFlight: Write? = null
     private var busyTries = 0
+
+    /** How many times [subscribe] looked for the encryption of the link. */
+    private var checks = 0
     private val events = Assembler()
     private var receiver: BroadcastReceiver? = null
 
-    /** Paired straps that Whoops does not use again until [retry], with the reason: UNSUPPORTED or NOT_PAIRED. */
+    /** The last ready strap is not paired: only the WHOOP app can connect it again, and Whoops waits for that. */
+    private var awaited = false
+
+    /** The time of the last failure of a setup or a write. */
+    private var failedMs = Long.MIN_VALUE / 2
+
+    /** Devices that Whoops does not use again until [retry], with the reason: UNSUPPORTED, NOT_PAIRED or NOT_FOUND. */
     private val skipped = LinkedHashMap<String, Link>()
 
     var link = Link.OFF
@@ -80,6 +97,7 @@ class Strap(
         handler.removeCallbacks(reconnect)
         close(lost = false)
         skipped.clear()
+        awaited = false
         set(Link.OFF)
     }
 
@@ -92,10 +110,25 @@ class Strap(
         return true
     }
 
-    /** Looks for the strap again now, also among the skipped straps. Does nothing while a link is up or on its way. */
+    /** Forgets each vibration that did not go out yet, so that it plays neither on the strap nor on the phone. */
+    fun cancelBuzz() {
+        queue.removeAll { it.buzz != null }
+        inFlight = inFlight?.let { Write(it.frame, buzz = null) }
+        busyTries = 0
+    }
+
+    /**
+     * Looks for the strap again now, also among the skipped devices. A connection that waits for one strap gives way
+     * when another one is connected now. Does nothing while a link is up or in its setup.
+     */
     fun retry() {
-        if (!running || link == Link.READY || link == Link.CONNECTING) return
+        if (!running || link == Link.READY) return
         skipped.clear()
+        if (gatt != null) {
+            if (stage != Stage.CONNECTING) return
+            val best = manager?.adapter?.let(::find)?.second ?: return
+            if (!best.connected || best.address == address) return
+        }
         direct = true
         connect()
     }
@@ -110,19 +143,21 @@ class Strap(
                 set(Link.NO_PERMISSION)
             adapter == null || !adapter.isEnabled -> set(Link.BLUETOOTH_OFF)
             else -> {
-                val device = whoop(adapter)
-                if (device == null) {
-                    set(skipped.values.lastOrNull() ?: Link.NOT_PAIRED)
-                    // Android does not tell this app about a new pairing (the Bluetooth app sends that broadcast
-                    // only to exported receivers). Reading the paired list again is cheap.
-                    handler.postDelayed(reconnect, IDLE_RETRY_MS)
+                val (device, found) = find(adapter) ?: run {
+                    // Android does not tell this app about a new pairing or a connection of another app (the Bluetooth
+                    // app sends those broadcasts only to exported receivers). Reading the lists again is cheap.
+                    pause(skipped.values.lastOrNull { it != Link.NOT_FOUND } ?: if (awaited) Link.CONNECTING else Link.NOT_FOUND)
                     return
                 }
                 set(Link.CONNECTING)
                 stage = Stage.CONNECTING
+                paired = found.paired
+                known = found.named || found.linked
                 // First a direct connection: the WHOOP app keeps the strap connected, so it is fast. After a loss,
-                // a background connection: Android connects when the strap is in range again, at low power.
-                background = !direct
+                // a background connection: Android connects when the strap is in range again, at low power. Not for a
+                // strap that is not paired: Android can lose its address type, and a wrong entry in the list that all
+                // apps share could stop the WHOOP app from connecting.
+                background = !direct && paired
                 gatt = device.connectGatt(context, background, callback, BluetoothDevice.TRANSPORT_LE, BluetoothDevice.PHY_LE_1M_MASK, handler)
                 direct = false
                 if (gatt == null) later()
@@ -131,32 +166,65 @@ class Strap(
     }
 
     /**
-     * The paired WHOOP (it names itself "WHOOP …", research P-01). With more than one, the one that is connected now
-     * comes first: the WHOOP app keeps the strap in use connected.
+     * The best device to try, from the paired devices and the devices that any app on this phone has connected. So
+     * Whoops also finds a strap that only the WHOOP app knows and that is not in the Bluetooth settings.
      */
-    private fun whoop(adapter: BluetoothAdapter): BluetoothDevice? {
-        val connected = runCatching { manager?.getConnectedDevices(BluetoothProfile.GATT) }.getOrNull().orEmpty().map { it.address }.toSet()
-        return runCatching { adapter.bondedDevices }.getOrNull().orEmpty()
-            .filter {
-                it.type != BluetoothDevice.DEVICE_TYPE_CLASSIC && it.address !in skipped.keys &&
-                    it.name?.startsWith("WHOOP", ignoreCase = true) == true
-            }
-            .sortedWith(compareByDescending<BluetoothDevice> { it.address in connected }.thenBy { it.address })
-            .firstOrNull()
+    private fun find(adapter: BluetoothAdapter): Pair<BluetoothDevice, Candidate>? {
+        val connected = runCatching { manager?.getConnectedDevices(BluetoothProfile.GATT) }.getOrNull().orEmpty().associateBy { it.address }
+        val paired = runCatching { adapter.bondedDevices }.getOrNull().orEmpty().associateBy { it.address }
+        val linked = Presence.addresses(context)
+        val devices = connected + paired
+        val best = Candidate.best(
+            devices.values.filter { it.type != BluetoothDevice.DEVICE_TYPE_CLASSIC && it.address !in skipped }
+                .map { Candidate(it.address, it.name, it.address in paired, it.address in connected, it.address in linked) },
+        )
+        // Only counts: they tell why Whoops found no strap.
+        if (best == null && link != Link.NOT_FOUND) Log.w(TAG, "no strap: paired=${paired.size} connected=${connected.size} skipped=${skipped.size}")
+        return best?.let { devices.getValue(it.address) to it }
     }
 
     private val reconnect = Runnable { connect() }
 
+    /**
+     * A setup or a write failed: connect again. The first time at once, because the handler clock stops while the
+     * phone sleeps. After one more failure in [CALM_MS] with a delay, so that a bad link cannot make a fast loop.
+     */
     private fun later() {
+        val g = gatt
+        if (g != null && !paired && stage == Stage.HELLO && !SEES_ENCRYPTION) {
+            // Android can have asked the user to pair. Do not ask again and again.
+            skip(g, Link.NOT_PAIRED)
+            return
+        }
+        val other = address.takeIf { !known }
         close()
         if (!running) return
+        if (other != null) {
+            // Not a WHOOP as far as Whoops knows: try it only once.
+            skipped[other] = Link.NOT_FOUND
+            direct = true
+        }
         set(Link.CONNECTING)
-        handler.postDelayed(reconnect, RETRY_MS)
+        val now = SystemClock.elapsedRealtime()
+        val calm = now - failedMs > CALM_MS
+        failedMs = now
+        handler.removeCallbacks(reconnect)
+        handler.postDelayed(reconnect, if (calm || other != null) 0 else RETRY_MS)
+    }
+
+    /** No strap to use now, because of [reason]: look again after a while. */
+    private fun pause(reason: Link) {
+        close()
+        set(reason)
+        direct = true
+        handler.removeCallbacks(reconnect)
+        handler.postDelayed(reconnect, IDLE_RETRY_MS)
     }
 
     /** Ends the connection. With [lost], the newest vibration that did not reach the strap goes to [onBuzzLost]. */
     private fun close(lost: Boolean = true) {
         handler.removeCallbacks(pump)
+        handler.removeCallbacks(subscribe)
         handler.removeCallbacks(timeout)
         val unsent = (listOfNotNull(inFlight) + queue).mapNotNull { it.buzz }.lastOrNull()
         gatt?.let {
@@ -196,26 +264,28 @@ class Strap(
         if (inFlight != null || g == null || c == null) return@Runnable
         val next = queue.firstOrNull() ?: return@Runnable
         // With response: the strap needs the encrypted, confirmed write (research P-05).
-        val status = g.writeCharacteristic(c, next.frame, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
+        // The call throws when the Bluetooth process is gone.
+        val status = runCatching { g.writeCharacteristic(c, next.frame, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) }
+            .getOrDefault(BluetoothStatusCodes.ERROR_UNKNOWN)
+        val busy = status == BluetoothStatusCodes.ERROR_GATT_WRITE_REQUEST_BUSY
         if (status == BluetoothStatusCodes.SUCCESS) {
             queue.removeFirst()
             inFlight = next
             busyTries = 0
             handler.removeCallbacks(timeout)
             handler.postDelayed(timeout, WRITE_TIMEOUT_MS)
-        } else if (++busyTries <= MAX_BUSY_TRIES) {
+        } else if (busy && ++busyTries <= MAX_BUSY_TRIES) {
             // Android takes one write at a time for each device, from all apps: a write of the WHOOP app holds the
             // strap for a moment. One waiting retry only.
             handler.removeCallbacks(pump)
             handler.postDelayed(pump, BUSY_RETRY_MS)
         } else {
             Log.w(TAG, "write refused: $status")
-            val buzz = next.buzz
-            if (buzz != null && status == BluetoothStatusCodes.ERROR_GATT_WRITE_REQUEST_BUSY) {
+            if (busy && next.buzz != null) {
                 // The other app still holds the strap, so the link is good: only this vibration goes to the phone.
                 queue.removeFirst()
                 busyTries = 0
-                onBuzzLost(buzz)
+                onBuzzLost(next.buzz)
                 handler.post(pump)
             } else {
                 later()
@@ -260,16 +330,17 @@ class Strap(
                 newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS -> {
                     stage = Stage.MTU
                     handler.postDelayed(timeout, SETUP_TIMEOUT_MS)
-                    // A large MTU keeps each frame in one notification. The WHOOP app asked for one already.
-                    if (!g.requestMtu(MTU)) discover(g)
+                    // A large MTU keeps each frame in one notification. The WHOOP app asked for one already. Change
+                    // nothing on a device that can be something else.
+                    if (!known || !g.requestMtu(MTU)) discover(g)
                 }
                 newState == BluetoothProfile.STATE_DISCONNECTED || status != BluetoothGatt.GATT_SUCCESS -> {
                     Log.i(TAG, "disconnected: $status")
                     // A lost link, or a direct attempt that found no strap: start the background connection at once.
                     // Android completes it with no work in this app. A delayed retry would wait for the CPU (the
                     // handler clock stops while the phone sleeps), and until then no double tap reaches Whoops.
-                    // An error during the setup keeps the delay, so that a bad link cannot make a fast loop.
-                    if (stage == Stage.READY || (stage == Stage.CONNECTING && !background)) connect() else later()
+                    val open = stage == Stage.READY || (stage == Stage.CONNECTING && !background)
+                    if (open && paired && known) connect() else later()
                 }
             }
         }
@@ -280,7 +351,8 @@ class Strap(
 
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
             if (g != gatt || stage != Stage.DISCOVER) return
-            if (status != BluetoothGatt.GATT_SUCCESS) {
+            // Android also reports a failed discovery as a success with an empty list.
+            if (status != BluetoothGatt.GATT_SUCCESS || g.services.isEmpty()) {
                 later()
                 return
             }
@@ -289,21 +361,13 @@ class Strap(
             val ev = service?.getCharacteristic(EVENTS_CHAR)
             if (cmd == null || ev == null) {
                 // No fd4b service: not a WHOOP 5.0 or MG (a WHOOP 4.0 uses another protocol). Try the next one.
-                skip(g, Link.UNSUPPORTED)
+                skip(g, if (known) Link.UNSUPPORTED else Link.NOT_FOUND)
                 return
             }
+            known = true
             command = cmd
-            // Without this, Android does not pass the events to Whoops: the link would look ready but hear no tap.
-            if (!g.setCharacteristicNotification(ev, true)) {
-                later()
-                return
-            }
-            stage = Stage.SUBSCRIBE
-            val cccd = ev.getDescriptor(CCCD)
-            // The WHOOP app turned the notifications on already: if this write fails, they still come.
-            if (cccd == null || g.writeDescriptor(cccd, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) != BluetoothStatusCodes.SUCCESS) {
-                hello()
-            }
+            checks = 0
+            subscribe.run()
         }
 
         override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) {
@@ -319,6 +383,7 @@ class Strap(
                 when (status) {
                     BluetoothGatt.GATT_SUCCESS -> {
                         stage = Stage.READY
+                        awaited = !paired
                         set(Link.READY)
                     }
                     // The strap refuses the encrypted write: the pairing on this phone is not valid for it. No
@@ -339,6 +404,13 @@ class Strap(
             pump.run()
         }
 
+        /** The services changed (a firmware update of the strap): Android dropped the notifications. Start again. */
+        override fun onServiceChanged(g: BluetoothGatt) {
+            if (g != gatt || stage < Stage.SUBSCRIBE) return
+            direct = true
+            connect()
+        }
+
         override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray) {
             if (g != gatt || c.uuid != EVENTS_CHAR) return
             for (f in events.feed(value)) {
@@ -348,6 +420,30 @@ class Strap(
                 }
             }
         }
+    }
+
+    /** Turns the events on, then sends the hello. */
+    private val subscribe: Runnable = Runnable {
+        val g = gatt ?: return@Runnable
+        // The strap takes only encrypted writes (research P-05). With no pairing and no encryption, a write makes
+        // Android ask the user to pair, and that can break the pairing of the WHOOP app. So wait for that app: it
+        // encrypts the link just after it connects.
+        if (!paired && SEES_ENCRYPTION && g.device.getEncryptionStatus(BluetoothDevice.TRANSPORT_LE) == null) {
+            if (++checks > MAX_CHECKS) pause(Link.NOT_PAIRED) else handler.postDelayed(subscribe, CHECK_MS)
+            return@Runnable
+        }
+        val ev = g.getService(SERVICE)?.getCharacteristic(EVENTS_CHAR)
+        // Without this, Android does not pass the events to Whoops: the link would look ready but hear no tap.
+        if (ev == null || !g.setCharacteristicNotification(ev, true)) {
+            later()
+            return@Runnable
+        }
+        stage = Stage.SUBSCRIBE
+        // The WHOOP app turned the notifications on already: if this write fails, they still come. With no pairing,
+        // leave it out: one write less that can start a pairing.
+        val cccd = ev.getDescriptor(CCCD).takeIf { paired }
+        val sent = cccd?.let { runCatching { g.writeDescriptor(it, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) }.getOrNull() }
+        if (sent != BluetoothStatusCodes.SUCCESS) hello()
     }
 
     private fun discover(g: BluetoothGatt) {
@@ -360,7 +456,7 @@ class Strap(
         send(Write(Frame.hello(nextSeq()), buzz = null))
     }
 
-    /** Leaves this strap out until [retry] and looks for another paired WHOOP. */
+    /** Leaves this device out until [retry] and looks for another one. */
     private fun skip(g: BluetoothGatt, reason: Link) {
         skipped[g.device.address] = reason
         direct = true
@@ -380,7 +476,13 @@ class Strap(
         val EVENTS_CHAR: UUID = UUID.fromString("fd4b0004-cce1-4033-93ce-002d5875f58a")
         val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
         const val MTU = 517
+
+        /** Android 16 QPR2 and later tell if a link is encrypted. */
+        val SEES_ENCRYPTION = Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA_1
+        const val CHECK_MS = 1_000L
+        const val MAX_CHECKS = 10
         const val RETRY_MS = 5_000L
+        const val CALM_MS = 60_000L
         const val IDLE_RETRY_MS = 30_000L
         const val WRITE_TIMEOUT_MS = 5_000L
         const val SETUP_TIMEOUT_MS = 20_000L

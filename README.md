@@ -23,7 +23,7 @@ Between two sets you want to rest for a fixed time, without looking at your phon
 WHOOP strap on your wrist as the remote control and the alarm:
 
 1. Finish the set and double tap the strap (the same tap that stops a WHOOP alarm).
-2. The strap vibrates once: the rest has started.
+2. The strap vibrates to confirm: the rest has started.
 3. When the rest ends, the strap vibrates again. Start the next set.
 
 Whoops connects to the strap over Bluetooth, next to the WHOOP app. The WHOOP app stays connected
@@ -48,6 +48,8 @@ A firmware update of the strap can change that protocol; then Whoops needs an up
   bar on Android 16 QPR1 and later. It goes away when the rest ends. While Whoops waits for a tap,
   there is no notification: Android keeps Whoops running near the strap that you linked to it.
 - **Works with the screen off.** The end comes on time with the phone in a pocket or a bag.
+- **Finds the strap that the WHOOP app uses**, also when it is not in the Bluetooth settings of the
+  phone, or when it has another name.
 - **Comes back by itself**: when you go out of range and come back, Whoops connects again with no
   action from you.
 - **Material 3 Expressive**: your wallpaper colours, light and dark.
@@ -55,16 +57,18 @@ A firmware update of the strap can change that protocol; then Whoops needs an up
 ## Requirements
 
 - A WHOOP 5.0 or WHOOP MG. A WHOOP 4.0 uses a different protocol and does not work.
-- The WHOOP app, paired with the strap on the same phone. Whoops uses that pairing and never pairs
-  by itself.
+- The WHOOP app, connected to the strap on the same phone. Whoops uses that connection and never
+  pairs by itself.
 - Android 15 or later with Bluetooth LE.
 
 ## Security
 
 - **Two commands only.** Whoops writes to the strap only the connection hello and vibrations with
   tested values. It never sends other commands (no settings, no data, no firmware).
-- **No scan, no location.** Whoops finds the strap in the list of paired devices. The only Bluetooth
-  permission is "Nearby devices" (`BLUETOOTH_CONNECT`).
+- **No scan, no location.** Whoops finds the strap in the lists of paired and connected devices. The
+  only Bluetooth permission is "Nearby devices" (`BLUETOOTH_CONNECT`). When no device there has a
+  WHOOP name, Whoops reads the service list of the other connected Bluetooth LE devices to find the
+  strap. It writes nothing to them.
 - **Only the launcher screen is exported.** The services are internal and take no commands; the
   notification has no buttons.
 - **Memory tagging** (MTE) in sync mode on phones that have it, such as Pixel 8 and later.
@@ -94,7 +98,7 @@ Do not install an APK with a different certificate.
 After the first start, turn on the WHOOP switch and allow "Nearby devices" and notifications when
 Android asks. When the strap connects for the first time, Android asks one more time: allow Whoops
 to access the WHOOP. With that link, Android keeps Whoops running near the strap. Whoops listens to
-the strap while the switch is on. If a double tap does nothing after a restart of the phone, open
+the strap only while the switch is on. If a double tap does nothing after a restart of the phone, open
 Whoops once.
 
 ## Build
@@ -111,8 +115,9 @@ Release builds are signed with the key that `scripts/make-release-key.sh` makes;
 <details>
 <summary><b>How it works</b></summary>
 
-- Whoops looks for a paired Bluetooth LE device named "WHOOP…" and connects to it. Android shares
-  the connection between apps, so the WHOOP app stays connected.
+- Whoops looks for the WHOOP among the Bluetooth LE devices that are paired with the phone or that an
+  app has connected, and connects to it. Android shares the connection between apps, so the WHOOP app
+  stays connected.
 - On each connection: a large MTU, service discovery, notifications on the events channel, then
   the client hello.
 - A double tap arrives as event 14. The strap can send stored events again during a sync, so each

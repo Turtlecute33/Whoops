@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularWavyProgressIndicator
@@ -31,6 +33,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -54,15 +57,22 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.whoops.app
 import app.whoops.data.Settings
 import app.whoops.rest.Rest
 import app.whoops.rest.clock
 import app.whoops.rest.label
+import app.whoops.rest.spoken
 import app.whoops.strap.Link
 import app.whoops.strap.Presence
 import app.whoops.ui.Bar
@@ -87,20 +97,26 @@ fun HomeScreen(nav: Navigator) {
     val scope = rememberCoroutineScope()
     var startAfterGrant by rememberSaveable { mutableStateOf(false) }
 
+    /** Shows a message in place of an older one. */
+    fun say(message: String, action: String? = null, onAction: () -> Unit = {}) {
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            if (snackbar.showSnackbar(message, action, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) onAction()
+        }
+    }
+
     fun granted(permission: String) = context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (granted(Manifest.permission.BLUETOOTH_CONNECT)) {
+            snackbar.currentSnackbarData?.dismiss()
             app.turnOn()
             if (startAfterGrant) app.session.start()
         } else {
             app.prefs.update { it.copy(on = false) }
-            scope.launch {
-                val r = snackbar.showSnackbar("Whoops needs the Nearby devices permission to reach the WHOOP", "Settings")
-                if (r == SnackbarResult.ActionPerformed) {
-                    val uri = Uri.fromParts("package", context.packageName, null)
-                    runCatching { context.startActivity(Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, uri)) }
-                }
+            say("Whoops needs the Nearby devices permission to reach the WHOOP", "Settings") {
+                val uri = Uri.fromParts("package", context.packageName, null)
+                runCatching { context.startActivity(Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, uri)) }
             }
         }
         startAfterGrant = false
@@ -120,22 +136,18 @@ fun HomeScreen(nav: Navigator) {
     }
 
     // The strap works: ask the user once to link it to Whoops. Then Android keeps Whoops running near the strap,
-    // with no notification (DESIGN §6). Without the link, Whoops would hear a double tap only while it is open.
+    // with no notification (DESIGN §6). Without the link, Whoops would hear a double tap only while it is open. Android
+    // can take its dialog away with no answer (a call, a new theme): then ask again when the user comes back.
     val dialog = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {}
-    var linking by rememberSaveable { mutableStateOf(false) }
     val address = state.address
-    LaunchedEffect(address) {
-        if (address == null || linking || Presence.linked(context, address)) return@LaunchedEffect
-        linking = true
-        Presence.link(context, address, onDialog = { dialog.launch(IntentSenderRequest.Builder(it).build()) }) { ok ->
-            linking = false
-            if (ok) {
-                Presence.watch(context, true)
-            } else {
-                app.turnOff()
-                scope.launch { snackbar.showSnackbar("Whoops needs the link to the WHOOP to hear a double tap in the background") }
+    LifecycleStartEffect(address) {
+        if (address != null && address !in Presence.addresses(context)) {
+            Presence.link(app, address, onDialog = { dialog.launch(IntentSenderRequest.Builder(it).build()) }) { refused ->
+                if (refused) app.turnOff()
+                say("Whoops needs the link to the WHOOP to hear a double tap in the background")
             }
         }
+        onStopOrDispose {}
     }
 
     Scaffold(
@@ -159,11 +171,16 @@ fun HomeScreen(nav: Navigator) {
                 subtitle = if (settings.on) link.label() else "Off",
                 subtitleColor = if (problem) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.weight(1f))
-            Dial(running, settings.seconds)
-            Spacer(Modifier.height(32.dp))
-            Length(settings.seconds, enabled = running == null) { s -> app.prefs.update { it.copy(seconds = s) } }
-            Spacer(Modifier.weight(1f))
+            // This part scrolls in a short window, so that Start and Stop always stay on the screen.
+            Column(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 16.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Dial(running, settings.seconds)
+                Spacer(Modifier.height(32.dp))
+                Length(settings.seconds, enabled = running == null) { s -> app.prefs.update { it.copy(seconds = s) } }
+            }
             Button(
                 onClick = {
                     haptics.confirm()
@@ -185,14 +202,14 @@ fun HomeScreen(nav: Navigator) {
     }
 }
 
-private val PROBLEMS = setOf(Link.NO_PERMISSION, Link.BLUETOOTH_OFF, Link.NOT_PAIRED, Link.UNSUPPORTED)
+private val PROBLEMS = setOf(Link.NO_PERMISSION, Link.BLUETOOTH_OFF, Link.NOT_FOUND, Link.NOT_PAIRED, Link.UNSUPPORTED)
 
 /** The ring and the time: the rest length when idle, the time left during a rest. */
 @Composable
 private fun Dial(running: Rest.Running?, seconds: Int) {
-    var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    // A new value for each rest: with an old one, the first frame would show a wrong time.
+    var now by remember(running) { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     LaunchedEffect(running) {
-        now = SystemClock.elapsedRealtime()
         // One read for each frame, only during a rest and only while the screen is visible.
         if (running != null) while (isActive) withFrameMillis { now = SystemClock.elapsedRealtime() }
     }
@@ -202,7 +219,14 @@ private fun Dial(running: Rest.Running?, seconds: Int) {
         }
     }
     val stroke = with(LocalDensity.current) { Stroke(width = 12.dp.toPx(), cap = StrokeCap.Round) }
-    Box(Modifier.size(272.dp), contentAlignment = Alignment.Center) {
+    Box(
+        // One item for the screen reader. It reads a new length aloud, but not each second of a rest.
+        Modifier.size(272.dp).clearAndSetSemantics {
+            contentDescription = if (running == null) "Rest length ${spoken(left)}" else "${spoken(left)} left"
+            if (running == null) liveRegion = LiveRegionMode.Polite
+        },
+        contentAlignment = Alignment.Center,
+    ) {
         CircularWavyProgressIndicator(
             progress = {
                 if (running == null) 1f else ((running.endsAt - now).toFloat() / running.totalMs).coerceIn(0f, 1f)
@@ -255,7 +279,7 @@ private fun Length(seconds: Int, enabled: Boolean, onChange: (Int) -> Unit) {
                     enabled = enabled,
                     // No check mark: with it, "1:30" does not fit in a fifth of a narrow phone.
                     icon = {},
-                ) { Text(clock(s)) }
+                ) { Text(clock(s), Modifier.semantics { contentDescription = spoken(s) }) }
             }
         }
     }

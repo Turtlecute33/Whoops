@@ -10,11 +10,17 @@ import app.whoops.strap.EventTime
  * alarm of the strap, so no tap counts while an alarm can ring. With the "double double tap" setting, a tap that
  * passes these checks only arms the gate: the next one in a short time counts (DESIGN §5).
  */
-class TapGate(private val sinceSeconds: Long) {
+class TapGate {
+    private var sinceMs = 0L
     private val seen = ArrayDeque<EventTime>()
     private var lastMs = Long.MIN_VALUE / 2
     private var alarmSeconds = Long.MIN_VALUE / 2
     private var armedMs = Long.MIN_VALUE / 2
+
+    /** Whoops started to listen at [nowMs]. The taps and alarms from before stay known. */
+    fun listen(nowMs: Long) {
+        sinceMs = nowMs
+    }
 
     /**
      * [nowSeconds]: the phone clock (Unix seconds). [nowMs]: elapsed time since boot. [twice]: a tap counts only
@@ -22,11 +28,14 @@ class TapGate(private val sinceSeconds: Long) {
      */
     fun accept(time: EventTime?, nowSeconds: Long, nowMs: Long, twice: Boolean = false): Boolean {
         if (time != null && time.seconds >= CLOCK_SET) {
+            // The age, not the time of the start: the phone clock can jump. An old tap needs no record, and a sync
+            // with many of them must not push a new tap out of the list.
+            val age = nowSeconds - time.seconds
+            if (age > MAX_AGE_SECONDS || age > (nowMs - sinceMs) / 1000 + SLACK_SECONDS) return false
             if (time in seen) return false
             // Kept also when the pause below refuses the tap: its copy in a later sync must not count either.
             seen.addLast(time)
             if (seen.size > SEEN) seen.removeFirst()
-            if (time.seconds < sinceSeconds - SLACK_SECONDS || time.seconds < nowSeconds - MAX_AGE_SECONDS) return false
         }
         val at = time?.seconds?.takeIf { it >= CLOCK_SET } ?: nowSeconds
         if (at >= alarmSeconds - SLACK_SECONDS && at <= alarmSeconds + ALARM_SECONDS) return false
@@ -43,11 +52,13 @@ class TapGate(private val sinceSeconds: Long) {
 
     /**
      * An alarm of the strap started to ring at [time]. A stored alarm that the strap sends again later has its old
-     * time, so it stops no tap of this moment. An event with no time, or from a strap with no set clock, is of
-     * this moment.
+     * time, so it stops no tap of this moment, and it does not replace a newer alarm. An event with no time, or from
+     * a strap with no set clock, is of this moment.
      */
     fun alarm(time: EventTime?, nowSeconds: Long) {
-        alarmSeconds = time?.seconds?.takeIf { it >= CLOCK_SET } ?: nowSeconds
+        val at = time?.seconds?.takeIf { it >= CLOCK_SET } ?: nowSeconds
+        // An alarm in the future comes from a clock that was wrong: it must not hide the real ones.
+        if (at > alarmSeconds || alarmSeconds > nowSeconds + SLACK_SECONDS) alarmSeconds = at
     }
 
     /**

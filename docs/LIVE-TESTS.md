@@ -23,7 +23,8 @@ Before you start: the WHOOP app is installed and paired with the strap on this p
 
 1. Wear the strap. Set the rest to 1:00.
 2. Double tap the strap firmly (the gesture that stops a WHOOP alarm).
-3. Expected: the strap vibrates once, and the app and the notification show the countdown.
+3. Expected: the strap plays the start vibration one time (two pulses with the default, Double),
+   and the app and the notification show the countdown.
 4. Wait to the end. Expected: the end vibration on the strap.
 5. Double tap again during a rest. Expected: the rest starts again from 1:00.
 
@@ -86,3 +87,24 @@ saw the tap) and whether the app shows "Connected".
    the rest starts.
 4. Double tap one time, wait 5 s, double tap one time again. Expected: no rest starts.
 5. Do a set with the option on. Expected: no rest starts by itself.
+
+## L-12 A strap that is not in the Bluetooth settings
+
+1. The WHOOP app shows the strap as connected, and the Bluetooth settings do not show it.
+2. Open Whoops and turn on the switch. Expected: "Connected" in a few seconds. Android does not ask
+   to pair. If it asks, press Cancel and write it down.
+3. Do L-2, L-3 and L-8.
+4. Go out of range for 1 min, then come back. Expected: "Connected" again, a short time after the
+   WHOOP app.
+5. Turn Bluetooth off and on. Expected: the same.
+6. Expected: the WHOOP app still syncs.
+
+If Whoops does not connect, write down the text under WHOOP and the log line `no strap: paired=…
+connected=… skipped=…`.
+
+## L-13 Switch off over a restart
+
+1. Link the strap (L-1), then turn the switch off. Restart the phone and wait until the WHOOP app
+   shows the strap as connected.
+2. Turn the switch on, close Whoops, lock the phone and wait 10 min.
+3. Double tap the strap. Expected: the rest starts.

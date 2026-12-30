@@ -4,13 +4,17 @@
 
     <!-- No INTERNET: Whoops talks only to the strap, over Bluetooth. -->
 
-    <!-- Finds the WHOOP among the paired devices and connects to it. No scan: the WHOOP app paired it already. -->
+    <!-- Finds the WHOOP among the paired and the connected devices and connects to it. No scan: the WHOOP app keeps it
+         connected. -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- Android keeps Whoops running while the strap that the user linked to it is connected or near. So Whoops
          needs no service and no notification while it waits for a double tap. -->
     <uses-permission android:name="android.permission.REQUEST_OBSERVE_COMPANION_DEVICE_PRESENCE" />
     <!-- A double tap starts the countdown service also when Whoops is not on the screen. -->
     <uses-permission android:name="android.permission.REQUEST_COMPANION_START_FOREGROUND_SERVICES_FROM_BACKGROUND" />
+    <!-- Android puts Whoops on its power allowlist for the linked strap. Without it, Android ignores the wake lock in
+         deep Doze just after a rest, and an end vibration that did not reach the strap comes late on the phone. -->
+    <uses-permission android:name="android.permission.REQUEST_COMPANION_RUN_IN_BACKGROUND" />
     <!-- The service that runs during a rest, and its notification with the countdown. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
@@ -36,7 +40,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Whoops">
 
-        <!-- Portrait: the home screen (dial, length, Start) does not fit the height of a phone in landscape. -->
+        <!-- Portrait: the dial does not fit the height of a phone in landscape. Large screens ignore this. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"

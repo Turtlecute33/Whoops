@@ -1,6 +1,5 @@
 package app.whoops.ui.nav
 
-import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.fadeIn
@@ -10,7 +9,6 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -27,9 +25,6 @@ import app.whoops.ui.settings.SettingsScreen
 /** Shows the top route of [nav]. System back and the predictive back gesture pop the stack. */
 @Composable
 fun AppNav(nav: Navigator, modifier: Modifier = Modifier) {
-    val activity = LocalActivity.current
-    if (nav.finished) LaunchedEffect(Unit) { activity?.finish() }
-
     val forward = sharedAxis<Scene<Route>>(forward = true)
     val backward = sharedAxis<Scene<Route>>(forward = false)
     NavDisplay(

@@ -123,3 +123,25 @@ This is the main open question: no public source confirms it for the 5.0 / MG on
 The strap holds one encrypted pairing at a time. Whoops does not pair. It uses the Android pairing
 that the WHOOP app made on the same phone (S3, S4). Commands and events need that pairing; the
 standard heart-rate service does not (S3).
+
+The WHOOP app makes or uses the Android pairing before it subscribes (public reports, not checked
+here). No public source tells if the strap accepts commands on an encrypted link with no pairing.
+
+## P-08 A strap that is not in the paired list
+
+- `BluetoothManager.getConnectedDevices(GATT)` returns the devices of all apps, with no check of the
+  pairing or the caller. It needs only `BLUETOOTH_CONNECT` (AOSP `GattService`
+  `getDevicesMatchingConnectionStates`, Android 15 to 17).
+- `connectGatt` joins the connection that is there, with no check of the pairing (AOSP
+  `stack_le_connection.cc`, `gatt_main.cc`).
+- The Bluetooth settings show only paired devices. The name of a device that is not paired can be
+  null for a time.
+- A write that the strap refuses for missing encryption makes Android start a pairing by itself
+  (AOSP `BluetoothGatt.onCharacteristicWrite`).
+- `BluetoothDevice.getEncryptionStatus` is public since API 36.1.
+- The companion device dialog with one address also looks in the connected devices, and the presence
+  has no check of the pairing (AOSP `CompanionDeviceDiscoveryService`, `DevicePresenceProcessor`).
+- The name of a strap can be "WHOOP …" or "<owner>'s WHOOP", and the WHOOP app can change it on a
+  4.0 (WHOOP support pages, public issues).
+
+VERIFY (device): `LIVE-TESTS.md` L-12.

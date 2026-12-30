@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import android.util.Log
 import app.whoops.MainActivity
 import app.whoops.R
@@ -53,7 +54,8 @@ class RestService : Service() {
         watch?.cancel()
         watch = scope.launch {
             state.takeWhile { it.rest is Rest.Running }.collect(::show)
-            stopSelf()
+            // Only when no newer start waits: that one needs its own startForeground().
+            stopSelf(startId)
         }
         return START_NOT_STICKY
     }
@@ -78,7 +80,7 @@ class RestService : Service() {
         val r = s.rest
         if (r is Rest.Running) {
             builder.setContentText(if (s.link == Link.READY) null else s.link.label())
-                .setWhen(r.endsAtWall)
+                .setWhen(System.currentTimeMillis() + r.endsAt - SystemClock.elapsedRealtime())
                 .setShowWhen(true)
                 .setUsesChronometer(true)
                 .setChronometerCountDown(true)
@@ -111,7 +113,8 @@ fun Link.label(): String = when (this) {
     Link.OFF -> "Off"
     Link.NO_PERMISSION -> "Nearby devices permission needed"
     Link.BLUETOOTH_OFF -> "Bluetooth is off"
-    Link.NOT_PAIRED -> "No WHOOP paired with this phone"
+    Link.NOT_FOUND -> "No WHOOP found. Open the WHOOP app"
+    Link.NOT_PAIRED -> "Not paired. Pair it in the WHOOP app"
     Link.UNSUPPORTED -> "Not a WHOOP 5.0 or MG"
     Link.CONNECTING -> "Connecting…"
     Link.READY -> "Connected"
@@ -119,3 +122,7 @@ fun Link.label(): String = when (this) {
 
 /** 90 → "1:30". */
 fun clock(seconds: Int): String = String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
+
+/** 90 → "1 minute 30 seconds", for the screen reader. */
+fun spoken(seconds: Int): String = listOf(seconds / 60 to "minute", seconds % 60 to "second")
+    .filter { it.first > 0 }.joinToString(" ") { (n, unit) -> if (n == 1) "1 $unit" else "$n ${unit}s" }.ifEmpty { "0 seconds" }
