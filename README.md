@@ -4,7 +4,7 @@
 
 # Whoops
 
-**Open-source gym rest timer for your WHOOP 5.0 or MG.**<br>
+**Open-source gym rest timer for Android and the WHOOP 5.0 or MG.**<br>
 Double tap the strap to start the rest. The strap vibrates when the rest ends. No account, no
 internet, no Google Play Services.
 
@@ -15,23 +15,41 @@ internet, no Google Play Services.
 
 <img src="docs/banner.png" width="100%" alt="Whoops for Android: the choice of the end vibration, a rest with 1:24 left, and the home screen in dark mode">
 
+[Download](#download) · [How it works](#how-it-works) · [Requirements](#requirements) ·
+[Features](#features) · [Security](#security) · [Privacy](#privacy)
+
 </div>
 
-## About
+## Why Whoops
 
-Between two sets you want to rest for a fixed time, without looking at your phone. Whoops uses the
-WHOOP strap on your wrist as the remote control and the alarm:
+Between two sets you want to rest for a fixed time, without looking at your phone. The WHOOP strap
+is already on your wrist, it feels a double tap, and it can vibrate. So I made Whoops, a timer that
+uses the strap as its remote control and its alarm. Whoops is:
 
-1. Finish the set and double tap the strap (the same tap that stops a WHOOP alarm).
-2. The strap vibrates to confirm: the rest has started.
-3. When the rest ends, the strap vibrates again. Start the next set.
+- **Hands-free**: the phone stays in your pocket or your bag, with the screen off.
+- **Offline**: the app has no `INTERNET` permission, so it cannot connect to any server.
+- **Careful with the strap**: it sends only vibrations and the connection hello. It reads no health
+  data.
+
+## How it works
+
+1. **Finish the set and double tap the strap**, the same tap that stops a WHOOP alarm.
+2. **The strap vibrates to confirm.** The rest has started.
+3. **The strap vibrates again when the rest ends.** Start the next set.
 
 Whoops connects to the strap over Bluetooth, next to the WHOOP app. The WHOOP app stays connected
 and keeps its data.
 
-WHOOP has no public interface for taps and vibrations. Whoops uses the Bluetooth protocol that
-other open-source projects documented (see [`docs/research/protocol.md`](docs/research/protocol.md)).
-A firmware update of the strap can change that protocol; then Whoops needs an update too.
+## Requirements
+
+- A WHOOP 5.0 or WHOOP MG. A WHOOP 4.0 uses a different protocol and does not work.
+- The WHOOP app, connected to the strap on the same phone. Whoops uses that connection and never
+  pairs by itself.
+- Android 15 or later with Bluetooth LE.
+
+WHOOP has no public interface for taps and vibrations. Whoops uses the Bluetooth protocol that other
+open-source projects [documented](docs/research/protocol.md). A firmware update of the strap can
+change that protocol; then Whoops needs an update too.
 
 ## Features
 
@@ -45,21 +63,10 @@ A firmware update of the strap can change that protocol; then Whoops needs an up
 - **Phone fallback**: when the strap is not connected, or a vibration does not reach it, the phone
   vibrates.
 - **A notification only during a rest**: the countdown, also as a Live Update chip in the status
-  bar on Android 16 QPR1 and later. It goes away when the rest ends. While Whoops waits for a tap,
-  there is no notification: Android keeps Whoops running near the strap that you linked to it.
-- **Works with the screen off.** The end comes on time with the phone in a pocket or a bag.
+  bar on Android 16 QPR1 and later.
 - **Finds the strap that the WHOOP app uses**, also when it is not in the Bluetooth settings of the
-  phone, or when it has another name.
-- **Comes back by itself**: when you go out of range and come back, Whoops connects again with no
-  action from you.
+  phone, or when it has another name. After you go out of range and come back, it connects again.
 - **Material 3 Expressive**: your wallpaper colours, light and dark.
-
-## Requirements
-
-- A WHOOP 5.0 or WHOOP MG. A WHOOP 4.0 uses a different protocol and does not work.
-- The WHOOP app, connected to the strap on the same phone. Whoops uses that connection and never
-  pairs by itself.
-- Android 15 or later with Bluetooth LE.
 
 ## Security
 
@@ -75,15 +82,20 @@ A firmware update of the strap can change that protocol; then Whoops needs an up
 
 ## Privacy
 
-- No `INTERNET` permission: Whoops cannot connect to any server.
-- No analytics, no crash reporting, no Google Play Services, no third-party SDKs, no account.
-- Whoops reads no health data. It listens only to strap events (the double tap and the start of
-  an alarm), not to heart rate or history.
-- Settings stay in the app's private storage, out of cloud backup and device transfer.
+- **No connections**: without the `INTERNET` permission, there is no host to list.
+- **No health data**: Whoops listens only to strap events (the double tap and the start of an
+  alarm), not to heart rate or history.
+- **No analytics**, no crash reporting, no Google Play Services, no third-party SDKs, no account.
+- **No backups**: the settings stay in the private storage of the app, out of cloud backup and
+  device transfer.
 
 ## Download
 
-Get the APK from [Releases](https://github.com/Turtlecute33/Whoops/releases).
+<a href="https://fonte.turtlecute.org/add/#https://github.com/Turtlecute33/Whoops"><img src="https://fonte.turtlecute.org/badge/get-it-on-fonte.svg" alt="Get Whoops on Fonte" height="80"></a>
+
+[Fonte](https://github.com/Turtlecute33/Fonte) installs Whoops from this repository and keeps it up
+to date. You can also get the APK from [Releases](https://github.com/Turtlecute33/Whoops/releases)
+or from [Zapstore](https://zapstore.dev/apps/app.whoops).
 Report problems in [Issues](https://github.com/Turtlecute33/Whoops/issues).
 
 Before you install, check the signing certificate. Its SHA-256 fingerprint is:
@@ -95,11 +107,14 @@ ebc3053c95f2d7b5999c3cc51e5d788c80b49e693a3297114a547e63bfbe4d69
 Compare it with the output of `apksigner verify --print-certs <file>.apk`, or use AppVerifier.
 Do not install an APK with a different certificate.
 
-After the first start, turn on the WHOOP switch and allow "Nearby devices" and notifications when
-Android asks. When the strap connects for the first time, Android asks one more time: allow Whoops
-to access the WHOOP. With that link, Android keeps Whoops running near the strap. Whoops listens to
-the strap only while the switch is on. If a double tap does nothing after a restart of the phone, open
-Whoops once.
+At the first start:
+
+1. Turn on the WHOOP switch. Allow "Nearby devices" and notifications when Android asks.
+2. When the strap connects for the first time, allow Whoops to access the WHOOP. With that link,
+   Android keeps Whoops running near the strap.
+
+Whoops listens to the strap only while the switch is on. If a double tap does nothing after a
+restart of the phone, open Whoops once.
 
 ## Build
 
@@ -110,73 +125,18 @@ JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./gradlew :app:assembleDebug :app:testDeb
 ```
 
 Release builds are signed with the key that `scripts/make-release-key.sh` makes; without it,
-`assembleRelease` makes an unsigned APK. The release APK is about 1.8 MB.
-
-<details>
-<summary><b>How it works</b></summary>
-
-- Whoops looks for the WHOOP among the Bluetooth LE devices that are paired with the phone or that an
-  app has connected, and connects to it. Android shares the connection between apps, so the WHOOP app
-  stays connected.
-- On each connection: a large MTU, service discovery, notifications on the events channel, then
-  the client hello.
-- A double tap arrives as event 14. The strap can send stored events again during a sync, so each
-  tap counts once, by its strap time.
-- A vibration is command 19 with a pattern of tested effect values.
-- The strap is a companion device of Whoops. Android keeps Whoops running while the strap is
-  connected or near, so Whoops needs no service and no notification while it waits.
-- During a rest, a foreground service shows the countdown, and a wake lock with a timeout keeps the
-  CPU on, so that the end comes on time.
-- After a link loss, Android completes a background connection when the strap is in range again.
-
-The protocol facts and their sources are in [`docs/research/protocol.md`](docs/research/protocol.md).
-The code is a clean-room implementation of these facts.
-
-</details>
-
-<details>
-<summary><b>Project layout</b></summary>
-
-- `app/src/main/kotlin/app/whoops/strap`: frame encoding and checks, vibration patterns, the
-  Bluetooth link and the companion device link.
-- `app/src/main/kotlin/app/whoops/rest`: the rest timer, the double tap filter and the countdown
-  service.
-- `app/src/main/kotlin/app/whoops/data`: settings.
-- `app/src/main/kotlin/app/whoops/ui`: theme, shared components, navigation and screens.
-
-</details>
-
-<details>
-<summary><b>Validation</b></summary>
-
-Run the JVM tests, lint and the two builds:
-
-```sh
-./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease
-```
-
-The JVM tests check the frames against the published hello frame and a golden vibration frame of
-another implementation, the frame checks, the join of split frames, the event reader and the double
-tap filter.
-
-On an Android 17 emulator (no strap), these steps were tested: permissions, Bluetooth off and on,
-the rest timer with the screen off (the end came after 15.02 s for a 0:15 rest, an estimate from
-one run), the phone fallback vibration, the notification countdown and its Live Update, no
-notification before and after a rest, settings, and turning off. With a simulated strap presence:
-Android keeps Whoops running with the app closed, starts it again after a process kill, and a rest
-that starts in the background shows its countdown.
-
-Tests with a real strap: [`docs/LIVE-TESTS.md`](docs/LIVE-TESTS.md).
-
-</details>
+`assembleRelease` makes an unsigned APK. The release APK is about 1.8 MB (estimate). The internals,
+the project layout and the tests are in [docs/development.md](docs/development.md).
 
 ## License
 
-Whoops is free software under the [GNU General Public License v3.0](LICENSE). It uses AndroidX,
-Jetpack Compose and Kotlin coroutines (Apache-2.0), and Material Symbols icons (Apache-2.0).
+Whoops is free software under the [GNU General Public License v3.0](LICENSE). It is a clean-room
+implementation of the protocol facts. It uses AndroidX, Jetpack Compose and Kotlin coroutines
+(Apache-2.0), and Material Symbols icons (Apache-2.0).
 
 ---
 
 <sub>Whoops is an independent project. It is not affiliated with, endorsed by or connected to
 WHOOP, Inc. "WHOOP" is a trademark of its owner, used here only to name the device that Whoops
-works with.</sub>
+works with. More open-source apps by Turtlecute:
+<a href="https://apps.turtlecute.org">apps.turtlecute.org</a>.</sub>
